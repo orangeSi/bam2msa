@@ -13,7 +13,7 @@ a vendored positive dataset with expected pairwise MSAs.
   validation, STDIN overlap/multi-region handling, BAM index/CRAM handling,
   BAM/FASTA length checks, timer output, and error reporting.
 - Removed the quadratic string-building bottleneck with `String::Builder`.
-- Added a 101-case positive dataset: gofasta v1.2.3 (multiple regions), SAMv1 canonical, and
+- Added a 150-case positive dataset: gofasta v1.2.3 (20 regions per dataset), SAMv1 canonical, and
   independent synthetic BAM + expected-MSA cases.
 - Added `make test` (small subset) and `make positive` (full suite).
 
@@ -33,8 +33,8 @@ must be writable.
 
 ```bash
 make build                              # builds bin/bam2msa
-make test                               # specs + demo + regression + 55-case positive subset
-make positive                           # full 101-case positive dataset
+make test                               # specs + demo + regression + 50-case positive subset
+make positive                           # full 150-case positive dataset
 make test GOFASTA=/path/to/gofasta      # also runs live gofasta v1.2.3 parity
 make bench                              # single-read benchmarks
 ```
@@ -124,7 +124,7 @@ harness normalizes those to `-` before comparing.
 `test/positive/` contains paired `(BAM, expected pairwise MSA)` cases. Every
 positive row must provide both `expected.tsv` and `expected.fa`.
 
-- 11 vendored gofasta v1.2.3 cases across multiple reference regions (`public/gofasta/`)
+- 60 vendored gofasta v1.2.3 cases: 20 reference regions each for `aln_pairwise`, `aln_equals`, and `aln_twosq_pairwise` (`public/gofasta/`)
 - 2 SAMv1 canonical cases (`public/sam_spec/`)
 - 88 independent synthetic BAM + expected-MSA cases (`synthetic/`)
 
@@ -133,8 +133,8 @@ The full suite covers full-reference and local regions, CIGAR
 multiple reads/references, reversed regions, and long reads.
 
 ```bash
-make test       # 55-case small subset
-make positive   # all 101 cases
+make test       # 50-case small subset
+make positive   # all 150 cases
 ```
 
 See [test/positive/README.md](test/positive/README.md) for provenance,

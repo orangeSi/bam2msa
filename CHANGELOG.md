@@ -58,7 +58,7 @@ First tagged release of the stabilized Crystal pairwise CLI.
 - Added `make test` covering the demo, regression cases, and optional gofasta parity.
 - Added regression cases for H/P clipping, `SEQ=*`, `-` rejection, zero/reversed/out-of-range/empty regions, STDIN overlap filtering, multi-region STDIN rejection, timing output separation, alternate `.bai`, paths with spaces, missing indexes, BAM/FASTA length mismatch, CRAM input, and format 2 reference rows.
 - Added `test/gofasta_parity.sh` to compare pairwise output with gofasta `sam toPairAlign` after normalizing gofasta's `N` padding to `-`.
-- Added a vendored positive dataset (`test/positive/`) with 101 cases: 11 gofasta v1.2.3 cases across multiple reference regions, 2 SAMv1 canonical cases, and 88 synthetic BAM + expected-MSA cases.
+- Added a vendored positive dataset (`test/positive/`) with 150 cases: 60 gofasta v1.2.3 cases (20 regions per dataset), 2 SAMv1 canonical cases, and 88 synthetic BAM + expected-MSA cases.
 - Added `make test` small positive subset and `make positive` full positive suite.
 - Added `test/positive/synthetic/generate.py`, an independent expected-MSA generator covering CIGAR H/P/S/I/D/N, boundaries, partial coverage, flags, multiple reads/references, reversed regions, and long reads.
 - Verified gofasta v1.2.3 `sam toPairAlign` parity live, and vendored gofasta expected outputs for offline tests.

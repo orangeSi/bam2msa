@@ -247,9 +247,9 @@ Performance:
   - 200 kb: ~0.00 s (was 15.81 s)
   - 10 kb region / ~100x synthetic: ~0.5 s.
 - [x] Positive dataset vendored:
-  - 11 gofasta v1.2.3 cases (BAM + expected MSA; multiple regions per dataset)
+  - 60 gofasta v1.2.3 cases (BAM + expected MSA; 20 regions per dataset)
   - 2 SAMv1 canonical cases
   - 88 synthetic BAM + expected-MSA cases
-- [x] `make test` runs the 55-case small subset; `make positive` runs all 101 cases.
+- [x] `make test` runs the 50-case small subset; `make positive` runs all 150 cases.
 - [x] Live gofasta v1.2.3 `sam toPairAlign` parity passes.
 - [ ] Rust/WASM/global MSA remain out of scope for this branch.

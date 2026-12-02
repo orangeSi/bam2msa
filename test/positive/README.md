@@ -29,8 +29,9 @@ gofasta sam toPairAlign -s <input.sam> -r ref/ref.fasta -o stdout
 The upstream `aln.sam` supplementary record was removed to make the
 pairwise-parity fixture match bam2msa's primary-only semantics. The
 `aln_twosq` input was filtered to the `ref` reference for the same reason.
-Each gofasta dataset is exercised over multiple regions (full reference plus
-several local windows), matching gofasta's `--start/--end` support.
+Each gofasta dataset is exercised over 20 regions (full reference plus local
+windows), matching gofasta's `--start/--end` support. The full positive suite is
+150 cases (60 gofasta, 2 SAMv1, 88 synthetic); `make test` runs 50 small cases.
 Gapped-reference, skip-insertions, and supplementary-combining gofasta cases
 are intentionally excluded for now.
 
