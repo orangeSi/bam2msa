@@ -35,6 +35,19 @@ def main():
             "ref:1-45", po, "0", "0", rel(B / tsv), rel(B / fa), "1",
             "SAMv1 canonical example",
         ])
+    real = ROOT / "public/real_bwa"
+    for line in (real / "regions.tsv").read_text().splitlines()[1:]:
+        if not line.strip():
+            continue
+        start, end, small, note = line.split("\t")
+        name = f"real_bwa_{start}_{end}"
+        rows.append([
+            f"gofasta_{name}", "gofasta", "gofasta",
+            rel(real / "bam/sample.bam"), rel(real / "ref/ref.fa"),
+            f"NC_045512.2_1bp_to_1680bp:{start}-{end}", "1", "0", "0",
+            rel(real / "expected" / f"{name}.tsv"),
+            rel(real / "expected" / f"{name}.fa"), small, note,
+        ])
     for line in (ROOT / "synthetic/manifest.tsv").read_text().splitlines()[1:]:
         if line.strip():
             rows.append(line.split("\t"))

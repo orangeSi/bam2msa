@@ -1,0 +1,21 @@
+start	end	small	note
+1	1680	1	real BWA demo BAM, gofasta v1.2.3 expected
+1	1200	0	real BWA demo BAM, gofasta v1.2.3 expected
+1	800	0	real BWA demo BAM, gofasta v1.2.3 expected
+1	400	0	real BWA demo BAM, gofasta v1.2.3 expected
+1	200	0	real BWA demo BAM, gofasta v1.2.3 expected
+15	43	1	real BWA demo BAM, gofasta v1.2.3 expected
+100	400	1	real BWA demo BAM, gofasta v1.2.3 expected
+200	600	0	real BWA demo BAM, gofasta v1.2.3 expected
+400	800	0	real BWA demo BAM, gofasta v1.2.3 expected
+500	1000	0	real BWA demo BAM, gofasta v1.2.3 expected
+600	1000	0	real BWA demo BAM, gofasta v1.2.3 expected
+800	1200	0	real BWA demo BAM, gofasta v1.2.3 expected
+900	1100	0	real BWA demo BAM, gofasta v1.2.3 expected
+1000	1400	0	real BWA demo BAM, gofasta v1.2.3 expected
+1200	1500	0	real BWA demo BAM, gofasta v1.2.3 expected
+1200	1680	0	real BWA demo BAM, gofasta v1.2.3 expected
+1300	1500	0	real BWA demo BAM, gofasta v1.2.3 expected
+1400	1680	0	real BWA demo BAM, gofasta v1.2.3 expected
+1500	1680	0	real BWA demo BAM, gofasta v1.2.3 expected
+1600	1680	0	real BWA demo BAM, gofasta v1.2.3 expected

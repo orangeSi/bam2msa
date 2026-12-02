@@ -267,6 +267,89 @@ def main():
     for i, n in enumerate([1, 2, 3, 5, 10]):
         add_case(f"DEL_SPAN_{i}", one([("M", 10), ("D", n), ("M", 10)]), region=(1, 40), small=0)
 
+    # Systematic full-reference / local-region coverage grid.
+    mismatch_base = next(b for b in "ACGT" if b != REF1[0])
+    grid = [
+        ("exact", [("M", 100)], 0, "chr1", 1, 1),
+        ("equal", [("=", 100)], 0, "chr1", 1, 1),
+        ("mismatch_X", [("X", 100, mismatch_base + REF1[1:100])], 0, "chr1", 1, 1),
+        ("insertion", [("M", 50), ("I", "AAAAA"), ("M", 50)], 0, "chr1", 1, 1),
+        ("deletion", [("M", 50), ("D", 5), ("M", 50)], 0, "chr1", 1, 1),
+        ("skip_N", [("M", 50), ("N", 5), ("M", 50)], 0, "chr1", 1, 1),
+        ("soft_left", [("S", "GGGGG"), ("M", 100)], 0, "chr1", 1, 1),
+        ("soft_right", [("M", 100), ("S", "TTTTT")], 0, "chr1", 1, 1),
+        ("soft_both", [("S", "GGG"), ("M", 100), ("S", "TTT")], 0, "chr1", 1, 1),
+        ("hard_left", [("H", 5), ("M", 100)], 0, "chr1", 1, 1),
+        ("hard_right", [("M", 100), ("H", 5)], 0, "chr1", 1, 1),
+        ("hard_both", [("H", 3), ("M", 100), ("H", 3)], 0, "chr1", 1, 1),
+        ("padding", [("M", 50), ("P", 2), ("M", 50)], 0, "chr1", 1, 1),
+        ("insertion_at_start", [("I", "AAAAA"), ("M", 100)], 0, "chr1", 1, 1),
+        ("insertion_at_end", [("M", 100), ("I", "AAAAA")], 0, "chr1", 1, 1),
+        ("deletion_at_start", [("D", 5), ("M", 100)], 0, "chr1", 1, 1),
+        ("deletion_at_end", [("M", 100), ("D", 5)], 0, "chr1", 1, 1),
+        ("adjacent_indels", [("M", 20), ("I", "AAA"), ("D", 4), ("M", 20)], 0, "chr1", 1, 1),
+        ("complex", [("S", "GGGGG"), ("M", 20), ("I", "AA"), ("M", 20), ("D", 3), ("M", 20), ("N", 2), ("M", 20), ("S", "TTTTT")], 0, "chr1", 1, 1),
+        ("partial_prefix", [("M", 50)], 0, "chr1", 50, 1),
+        ("partial_suffix", [("M", 50)], 0, "chr1", 1, 1),
+        ("reverse", [("M", 100)], 16, "chr1", 1, 1),
+        ("read1", [("M", 100)], 64, "chr1", 1, 1),
+        ("read2", [("M", 100)], 128, "chr1", 1, 1),
+        ("duplicate", [("M", 100)], 1024, "chr1", 1, 1),
+        ("qcfail", [("M", 100)], 512, "chr1", 1, 1),
+        ("secondary", [("M", 100)], 256, "chr1", 1, 0),
+        ("supplementary", [("M", 100)], 2048, "chr1", 1, 0),
+        ("long_insertion", [("M", 50), ("I", "A" * 20), ("M", 50)], 0, "chr1", 1, 1),
+        ("long_deletion", [("M", 50), ("D", 20), ("M", 50)], 0, "chr1", 1, 1),
+        ("boundary_ins_left", [("M", 30), ("I", "AAAAA"), ("M", 50)], 0, "chr1", 1, 1),
+        ("boundary_ins_right", [("M", 80), ("I", "AAAAA"), ("M", 20)], 0, "chr1", 1, 1),
+        ("boundary_del_left", [("M", 30), ("D", 5), ("M", 50)], 0, "chr1", 1, 1),
+        ("boundary_del_right", [("M", 75), ("D", 10), ("M", 25)], 0, "chr1", 1, 1),
+        ("long_read", [("M", 1000)], 0, "chrL", 1, 1),
+        ("multi_ref", [("M", 100)], 0, "chr2", 1, 1),
+    ]
+    coverage = []
+    for cat, ops, flag, ref, full_pos, primary in grid:
+        if ref == "chrL":
+            full_region = (1, 10000)
+            inside_region = (1, 5000)
+            span_region = (1001, 2000)
+            inside_pos, span_pos = 100, 900
+        else:
+            full_region = (1, 200)
+            inside_region = (1, 150)
+            span_region = (31, 80)
+            inside_pos, span_pos = 20, 1
+        for angle, pos, region in [
+            ("full", full_pos, full_region),
+            ("local_inside", inside_pos, inside_region),
+            ("local_span", span_pos, span_region),
+        ]:
+            cid = f"grid_{angle}_{cat}"
+            add_case(cid, one(ops, pos=pos, ref=ref, flag=flag), region=region,
+                     primary_only=primary, small=0, note=f"coverage grid: {cat} / {angle}")
+            coverage.append((cat, angle, cid))
+
+    # Multi-read cases in both angles.
+    multi_reads = lambda base: [
+        ("chr1", base, [("M", 50)], 0, "r1"),
+        ("chr1", base + 19, [("M", 50), ("I", "A"), ("M", 20)], 0, "r2"),
+        ("chr1", base + 29, [("D", 2), ("M", 80)], 0, "r3"),
+    ]
+    for angle, base, region in [
+        ("full", 1, (1, 200)),
+        ("local_inside", 20, (1, 150)),
+        ("local_span", 1, (31, 80)),
+    ]:
+        cid = f"grid_{angle}_multi_read"
+        add_case(cid, multi_reads(base), region=region, primary_only=1, small=0,
+                 note=f"coverage grid: multi_read / {angle}")
+        coverage.append(("multi_read", angle, cid))
+
+    with open(ROOT / "coverage.tsv", "w") as out:
+        out.write("category\tangle\tcase_id\n")
+        for row in coverage:
+            out.write("\t".join(row) + "\n")
+
     print(f"generated {sum(1 for _ in MANIFEST.read_text().splitlines()) - 1} synthetic cases")
 
 

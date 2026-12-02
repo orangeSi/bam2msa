@@ -16,6 +16,7 @@ spec:
 test: build spec
 	BAM2MSA=$(abspath $(BIN)) sh test/demo.sh
 	BAM2MSA=$(abspath $(BIN)) sh test/regression.sh
+	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) POSITIVE_SMALL=1 sh test/positive/run.sh
 	@if [ -n "$(GOFASTA)" ] || command -v gofasta >/dev/null 2>&1; then \
 		GOFASTA="$${GOFASTA:-$$(command -v gofasta)}" BAM2MSA=$(abspath $(BIN)) sh test/gofasta_parity.sh; \
@@ -24,6 +25,7 @@ test: build spec
 	fi
 
 positive: build
+	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) sh test/positive/run.sh
 
 bench: build
