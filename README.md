@@ -1,18 +1,40 @@
 # bam2msa
 
-Convert an alignment BAM file to pairwise read-vs-reference alignments / MSA-style rows
-(requires `samtools`).
+**Current version: v0.4.0 (2026-12-02)**
+
+Convert an alignment BAM/CRAM file to pairwise read-vs-reference alignments
+(MSA-style rows) in a selected reference region. This release is the stabilized
+Crystal pairwise CLI: correctness fixes, linear-time alignment construction, and
+a vendored positive dataset with expected pairwise MSAs.
+
+## What changed in v0.4.0
+
+- Fixed hard-clip (`H`) and padding (`P`) CIGAR crashes, `SEQ=*`, region
+  validation, STDIN overlap/multi-region handling, BAM index/CRAM handling,
+  BAM/FASTA length checks, timer output, and error reporting.
+- Removed the quadratic string-building bottleneck with `String::Builder`.
+- Added a 94-case positive dataset: gofasta v1.2.3, SAMv1 canonical, and
+  independent synthetic BAM + expected-MSA cases.
+- Added `make test` (small subset) and `make positive` (full suite).
+
+See [CHANGELOG.md](CHANGELOG.md) for details.
+
+## Scope of v0.4.0
+
+This version implements **pairwise read-vs-reference alignment**. Global
+multiple-sequence alignment, WebAssembly/Web UI, the Rust rewrite, and allele
+frequency tables are deferred to later work.
 
 ## Build and test
 
-The Crystal source is under `src/`. The vendored Admiral library is in `src/lib/`, so
-build from the `src/` directory or use the Makefile. The Crystal cache directory must be
-writable.
+The Crystal source is under `src/`. The vendored Admiral library is in
+`src/lib/`, so build from `src/` or use the Makefile. The Crystal cache directory
+must be writable.
 
 ```bash
 make build                              # builds bin/bam2msa
-make test                               # specs + demo + regression + small positive set
-make positive                           # full positive dataset (94 cases)
+make test                               # specs + demo + regression + 48-case positive subset
+make positive                           # full 94-case positive dataset
 make test GOFASTA=/path/to/gofasta      # also runs live gofasta v1.2.3 parity
 make bench                              # single-read benchmarks
 ```
@@ -93,52 +115,70 @@ Arguments:
 
 ## Pairwise correctness
 
-The pairwise mode is checked against gofasta `sam toPairAlign` when gofasta is available.
-gofasta represents uncovered reference positions with `N`; the parity harness normalizes
-those to `-` before comparing.
+The pairwise mode is checked against gofasta `sam toPairAlign` when gofasta is
+available. gofasta represents uncovered reference positions with `N`; the parity
+harness normalizes those to `-` before comparing.
 
 ## Positive datasets
 
-`test/positive/` contains paired `(BAM, expected pairwise MSA)` cases:
+`test/positive/` contains paired `(BAM, expected pairwise MSA)` cases. Every
+positive row must provide both `expected.tsv` and `expected.fa`.
 
 - 4 vendored gofasta v1.2.3 cases (`public/gofasta/`)
 - 2 SAMv1 canonical cases (`public/sam_spec/`)
 - 88 independent synthetic BAM + expected-MSA cases (`synthetic/`)
 
-`make test` runs the small subset; `make positive` runs all 94 cases. Every
-positive row must provide both `expected.tsv` and `expected.fa`. See
-[test/positive/README.md](test/positive/README.md) for provenance and
-attribution.
+The full suite covers full-reference and local regions, CIGAR
+`M/=/X/I/D/N/S/H/P`, boundary insertions/deletions, partial coverage, flags,
+multiple reads/references, reversed regions, and long reads.
+
+```bash
+make test       # 48-case small subset
+make positive   # all 94 cases
+```
+
+See [test/positive/README.md](test/positive/README.md) for provenance,
+attribution, and excluded cases.
 
 ## Performance
 
-String building is linear in the input size; the previous quadratic behavior on long
-reads has been removed. Example single-read timings (same input):
+String building is linear in input size; the previous quadratic behavior on long
+reads has been removed. Release-build single-read timings (same input):
 
 | Read length | Before | After |
-|---|---|---|
-| 25 kb | 0.28 s | ~0.00 s |
-| 50 kb | 1.11 s | ~0.01 s |
-| 100 kb | 4.17 s | ~0.02 s |
-| 200 kb | 15.81 s | ~0.04 s |
+|---|---:|---:|
+| 25 kb | 0.29 s | ~0.00 s |
+| 50 kb | 1.12 s | ~0.00 s |
+| 100 kb | 4.36 s | ~0.00 s |
+| 200 kb | 16.07 s | ~0.00 s |
 
-## Tests
+A synthetic 10 kb region at ~100x coverage (150 bp single-end reads, 191 MB
+output) completes in about 0.5 s.
 
-```bash
-make test
-```
+## Known limitations
 
-The test suite includes Crystal specs for region/CIGAR parsing, the demo dataset,
-regression cases for the fixed bugs, optional gofasta parity, and a benchmark script.
+- Gapped/padded reference cases, `--skip-insertions`, and
+  supplementary-combining gofasta cases are not yet supported.
+- CRISPResso2/BioExt/GIAB/htslib are not part of the positive dataset; htslib
+  and GIAB do not provide committed pairalign-MSA truth.
+- CRAM is smoke-tested but not covered by a large CRAM fixture.
+- Left/right boundary insertions follow existing pairwise cut semantics; no
+  global insertion-column normalization yet.
+- Global MSA, WASM/Web, Rust rewrite, and unique allele frequency tables are out
+  of scope for v0.4.0.
 
 ## WebAssembly
 
-The existing WASM build script is `src/cr.to.wasm.sh`. The current WASM entrypoint reads
-SAM from STDIN and a reference path from the virtual filesystem:
+The existing WASM build script is `src/cr.to.wasm.sh`. It is legacy and is not
+part of the v0.4.0 test/release matrix:
 
 ```bash
 samtools view data/out.bwa.bam \
   | wasmer --dir=data/ src/bam2msa_final.wasm -- data/ref.fa STDIN NC_045512.2_1bp_to_1680bp:1-1680
 ```
 
-See [CHANGELOG.md](CHANGELOG.md) for the current fixes and known limitations.
+## Release
+
+- Tag: `v0.4.0`
+- Branch: `fix/crystal-cli-correctness-perf`
+- See [CHANGELOG.md](CHANGELOG.md).

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
+First tagged release of the stabilized Crystal pairwise CLI.
+
 ### Fixed
 
 - CIGAR `H` (hard clip) and `P` (padding) operations no longer crash; they are parsed and consume neither query nor reference.
