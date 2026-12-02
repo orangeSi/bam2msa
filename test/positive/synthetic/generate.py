@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Generate synthetic BAM + expected pairwise MSA cases.
+
+The expected alignment is derived from each case's edit/CIGAR description in
+this script, independently of bam2msa.
+"""
+import random
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parents[2]
+CASES = ROOT / "cases"
+REF = ROOT / "ref.fa"
+MANIFEST = ROOT / "manifest.tsv"
+
+rng = random.Random(20261201)
+REF1 = "".join(rng.choice("ACGT") for _ in range(200))
+rng2 = random.Random(20261202)
+REF2 = "".join(rng2.choice("ACGT") for _ in range(200))
+rngL = random.Random(20261203)
+REFL = "".join(rngL.choice("ACGT") for _ in range(10000))
+REFS = {"chr1": REF1, "chr2": REF2, "chrL": REFL}
+
+
+def parse_ops(ops):
+    return ops
+
+
+def build_read(ref_name, pos, ops, flag=0, name="r1"):
+    ref = REFS[ref_name]
+    rp = pos - 1
+    q = []
+    cigar = []
+    for op in ops:
+        kind = op[0]
+        if kind in ("M", "="):
+            n = op[1]
+            bases = ref[rp:rp + n]
+            rp += n
+            q.append(bases)
+            cigar.append(f"{n}{kind}")
+        elif kind == "X":
+            n = op[1]
+            bases = op[2] if len(op) > 2 else ref[rp:rp + n]
+            if len(bases) != n:
+                raise ValueError("X bases length")
+            rp += n
+            q.append(bases)
+            cigar.append(f"{n}{kind}")
+        elif kind == "I":
+            bases = op[1]
+            q.append(bases)
+            cigar.append(f"{len(bases)}I")
+        elif kind == "S":
+            bases = op[1]
+            q.append(bases)
+            cigar.append(f"{len(bases)}S")
+        elif kind in ("D", "N"):
+            n = op[1]
+            rp += n
+            cigar.append(f"{n}{kind}")
+        elif kind == "H":
+            n = op[1]
+            cigar.append(f"{n}H")
+        elif kind == "P":
+            n = op[1]
+            cigar.append(f"{n}P")
+        else:
+            raise ValueError(kind)
+    return name, flag, ref_name, pos, "".join(cigar), "".join(q)
+
+
+def project(ref_name, pos, cigar, seq, region_start, region_end):
+    ref = REFS[ref_name]
+    ops = [(int(n), op) for n, op in re.findall(r"(\d+)([MIDNSHP=X])", cigar)]
+    first = 0
+    while first < len(ops) and ops[first][1] == "H":
+        first += 1
+    leading_soft = first if first < len(ops) and ops[first][1] == "S" else -1
+    last = len(ops) - 1
+    while last >= 0 and ops[last][1] == "H":
+        last -= 1
+    trailing_soft = last if last >= 0 and ops[last][1] == "S" else -1
+
+    rp = pos - 1
+    qp = 0
+    full_ref = []
+    full_query = []
+    for i, (n, op) in enumerate(ops):
+        if i == leading_soft:
+            qp += n
+            continue
+        if i == trailing_soft:
+            continue
+        if op in ("M", "=", "X"):
+            full_ref.append(ref[rp:rp + n])
+            full_query.append(seq[qp:qp + n])
+            rp += n
+            qp += n
+        elif op in ("I", "S"):
+            full_ref.append("-" * n)
+            full_query.append(seq[qp:qp + n])
+            qp += n
+        elif op in ("D", "N"):
+            full_ref.append(ref[rp:rp + n])
+            full_query.append("-" * n)
+            rp += n
+        elif op in ("H", "P"):
+            pass
+        else:
+            raise ValueError(op)
+        if rp > region_end:
+            break
+
+    full_ref = "".join(full_ref)
+    full_query = "".join(full_query)
+    rcut = []
+    qcut = []
+    if pos > region_start:
+        n = pos - region_start
+        rcut.append(ref[region_start - 1:pos - 1])
+        qcut.append("-" * n)
+    ri = pos - 1
+    for i, ch in enumerate(full_ref):
+        if region_start - 1 <= ri <= region_end - 1:
+            rcut.append(ch)
+            qcut.append(full_query[i])
+        if ch != "-":
+            ri += 1
+    if rp < region_end:
+        n = region_end - rp
+        rcut.append(ref[rp:region_end])
+        qcut.append("-" * n)
+    return "".join(rcut), "".join(qcut)
+
+
+def write_expected(rows, tsv, fa):
+    with open(tsv, "w") as out:
+        out.write("query_id\tAligned_Sequence\tReference_Sequence\n")
+        for qid, q, r in rows:
+            out.write(f"{qid}\t{q}\t{r}\n")
+    with open(fa, "w") as out:
+        for qid, q, r in rows:
+            out.write(">ref\n" + r + "\n")
+            out.write(">" + qid + "\n" + q + "\n")
+
+
+def add_case(case_id, reads, region=(1, 200), primary_only=1, small=1, note=""):
+    """reads: list of (ref_name, pos, ops, flag, name)."""
+    d = CASES / case_id
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    sam = ["@HD\tVN:1.6\tSO:coordinate",
+           "@SQ\tSN:chr1\tLN:200",
+           "@SQ\tSN:chr2\tLN:200",
+           "@SQ\tSN:chrL\tLN:10000"]
+    built = []
+    for ref_name, pos, ops, flag, name in reads:
+        name, flag, ref_name, pos, cigar, seq = build_read(ref_name, pos, ops, flag, name)
+        sam.append("\t".join(map(str, [name, flag, ref_name, pos, 60, cigar, "*", 0, 0, seq, "*"])))
+        built.append((name, flag, ref_name, pos, cigar, seq))
+    (d / "sample.sam").write_text("\n".join(sam) + "\n")
+    subprocess.run(["samtools", "sort", "-o", str(d / "sample.bam"), str(d / "sample.sam")], check=True)
+    subprocess.run(["samtools", "index", str(d / "sample.bam")], check=True)
+
+    if isinstance(region, tuple):
+        if len(region) == 2:
+            ref_name, rs0, re0 = built[0][2], region[0], region[1]
+        else:
+            ref_name, rs0, re0 = region[0], region[1], region[2]
+    else:
+        ref_name = region.split(":")[0]
+        rs0, re0 = (int(x) for x in region.split(":")[1].split("-"))
+    rs, re_ = (rs0, re0) if rs0 <= re0 else (re0, rs0)
+    region_s = f"{ref_name}:{rs0}-{re0}"
+    rows = []
+    for name, flag, rn, pos, cigar, seq in built:
+        if rn != ref_name:
+            continue
+        if flag & 4:
+            continue
+        if primary_only >= 1 and (flag & 2304) > 0:
+            continue
+        rr, qq = project(rn, pos, cigar, seq, rs, re_)
+        rows.append((name, qq, rr))
+    write_expected(rows, d / "expected.tsv", d / "expected.fa")
+    rel = lambda p: str(p.relative_to(REPO))
+    with open(MANIFEST, "a") as out:
+        out.write("\t".join([case_id, "synthetic", "synthetic", rel(d / "sample.bam"), rel(REF), region_s,
+                            str(primary_only), "0", "0", rel(d / "expected.tsv"), rel(d / "expected.fa"),
+                            str(small), note]) + "\n")
+
+
+def main():
+    if CASES.exists():
+        shutil.rmtree(CASES)
+    CASES.mkdir(parents=True)
+    REF.write_text(">chr1\n" + REF1 + "\n>chr2\n" + REF2 + "\n>chrL\n" + REFL + "\n")
+    MANIFEST.write_text("id\tsource\tmode\tbam\tref\tregion\tprimary_only\tspan_whole\tdisplay\texpected_tsv\texpected_fa\tsmall\tnote\n")
+
+    one = lambda ops, pos=1, ref="chr1", flag=0: [(ref, pos, ops, flag, "r1")]
+    add_case("exact_50M", one([("M", 50)]))
+    add_case("exact_150M", one([("M", 150)]))
+    add_case("equal_50", one([("=", 50)]))
+    add_case("mismatch_X", one([("X", 50, "C" + REF1[1:50])]))
+    add_case("insertion_inside", one([("M", 10), ("I", "GG"), ("M", 40)]))
+    add_case("deletion_inside", one([("M", 10), ("D", 2), ("M", 40)]))
+    add_case("N_inside", one([("M", 10), ("N", 2), ("M", 40)]))
+    add_case("soft_left", one([("S", "GGGGG"), ("M", 50)]))
+    add_case("soft_right", one([("M", 50), ("S", "TTTTT")]))
+    add_case("hard_left", one([("H", 5), ("M", 50)]))
+    add_case("hard_right", one([("M", 50), ("H", 5)]))
+    add_case("pad_between", one([("M", 10), ("P", 1), ("M", 40)]))
+    add_case("combo", one([("S", "GGGGG"), ("M", 10), ("I", "AA"), ("M", 10), ("X", 40, "C" + REF1[20:59]), ("M", 10), ("D", 2), ("M", 10), ("S", "TTTTT")]))
+    add_case("insertion_left_boundary", one([("M", 30), ("I", "GG"), ("M", 50)], pos=1), region=(31, 80))
+    add_case("insertion_right_boundary", one([("M", 80), ("I", "GG"), ("M", 20)], pos=1), region=(31, 80))
+    add_case("deletion_cross_left", one([("M", 5), ("D", 2), ("M", 80)], pos=1), region=(31, 80))
+    add_case("deletion_cross_right", one([("M", 75), ("D", 10), ("M", 25)], pos=1), region=(31, 80))
+    add_case("partial_prefix", one([("M", 50)], pos=50))
+    add_case("partial_suffix", one([("M", 50)], pos=100))
+    add_case("partial_left", one([("M", 100)], pos=50), region=(51, 150))
+    add_case("partial_right", one([("M", 100)], pos=100), region=(1, 100))
+    add_case("one_base_overlap", one([("M", 30)], pos=50), region=(51, 150))
+    add_case("reverse", one([("M", 50)], pos=10, flag=16))
+    add_case("read1", one([("M", 50)], pos=10, flag=64))
+    add_case("read2", one([("M", 50)], pos=10, flag=128))
+    add_case("duplicate", one([("M", 50)], pos=10, flag=1024))
+    add_case("qcfail", one([("M", 50)], pos=10, flag=512))
+    add_case("secondary_all", one([("M", 50)], pos=10, flag=256), primary_only=0)
+    add_case("supplementary_all", one([("M", 50)], pos=10, flag=2048), primary_only=0)
+    add_case("multi_read", [
+        ("chr1", 1, [("M", 50)], 0, "r1"),
+        ("chr1", 20, [("M", 50), ("I", "A"), ("M", 20)], 0, "r2"),
+        ("chr1", 30, [("D", 2), ("M", 80)], 0, "r3"),
+    ])
+    add_case("multi_ref", one([("M", 50)], pos=10, ref="chr2"), region=(1, 100))
+    add_case("reversed_region", one([("M", 80)], pos=20), region=(100, 21), note="region normalized by bam2msa")
+    add_case("long_1kb", one([("M", 1000)], pos=1, ref="chrL"), region=(1, 1000))
+    add_case("long_10kb", one([("M", 10000)], pos=1, ref="chrL"), region=(1, 10000), small=0)
+    add_case("insertion_long", one([("M", 100), ("I", "A" * 50), ("M", 100)]), region=(1, 200))
+    add_case("deletion_long", one([("M", 100), ("D", 50), ("M", 100)], ref="chrL"), region=(1, 250))
+    add_case("soft_both", one([("S", "GGG"), ("M", 100), ("S", "TTT")]))
+    add_case("hard_and_soft", one([("H", 3), ("S", "GG"), ("M", 100), ("S", "TT"), ("H", 3)]))
+    add_case("insertion_at_start", one([("I", "GG"), ("M", 50)]))
+    add_case("deletion_at_start", one([("D", 2), ("M", 50)]))
+    add_case("insertion_at_end", one([("M", 50), ("I", "GG")]))
+    add_case("deletion_at_end", one([("M", 50), ("D", 2)]))
+    add_case("region_inside_read", one([("M", 150)], pos=1), region=(50, 100))
+
+    # Additional systematic small cases to reach the curated range.
+    for i, n in enumerate([10, 20, 30, 40, 60, 70, 80, 90, 120, 140, 160, 180]):
+        add_case(f"M_{n}", one([("M", n)]), small=0)
+    for i, n in enumerate([2, 3, 5, 8, 12, 20]):
+        add_case(f"I_{n}", one([("M", 20), ("I", "A" * n), ("M", 20)]), small=0)
+    for i, n in enumerate([2, 3, 5, 8, 12, 20]):
+        add_case(f"D_{n}", one([("M", 20), ("D", n), ("M", 20)]), small=0)
+    for i, pos in enumerate([1, 2, 5, 10, 20, 50]):
+        add_case(f"POS_{pos}", one([("M", 50)], pos=pos), small=0)
+    for i, (start, end) in enumerate([(1, 50), (10, 60), (20, 80), (50, 150), (100, 200)]):
+        add_case(f"REGION_{start}_{end}", one([("M", 100)], pos=1), region=(start, end), small=0)
+    for i, n in enumerate([1, 2, 3, 5, 10]):
+        add_case(f"INS_SLOT_{i}", one([("M", 10), ("I", "A" * n), ("M", 10)]), region=(1, 40), small=0)
+    for i, n in enumerate([1, 2, 3, 5, 10]):
+        add_case(f"DEL_SPAN_{i}", one([("M", 10), ("D", n), ("M", 10)]), region=(1, 40), small=0)
+
+    print(f"generated {sum(1 for _ in MANIFEST.read_text().splitlines()) - 1} synthetic cases")
+
+
+if __name__ == "__main__":
+    main()

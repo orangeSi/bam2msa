@@ -1,0 +1,69 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Fixed
+
+- CIGAR `H` (hard clip) and `P` (padding) operations no longer crash; they are parsed and consume neither query nor reference.
+- Terminal soft clips are handled op-by-op, including hard-clipped CIGARs.
+- `SEQ=*` records are skipped instead of being treated as a one-base sequence.
+- Region validation now rejects zero/negative starts, malformed regions, empty region lists, and regions beyond the reference length before running `samtools`.
+- Reversed regions such as `chr1:43-15` are normalized to `chr1:15-43` and the normalized coordinates are passed to `samtools`.
+- STDIN input is filtered by read/reference overlap before MSA construction; non-overlapping reads no longer crash or emit blank rows.
+- Multiple regions together with STDIN now fail with a clear error instead of silently processing only the first region.
+- `samtools` is invoked with an argument array rather than a shell string, so paths containing spaces are handled and shell injection is avoided.
+- `samtools` exit status is checked; failures no longer produce an empty result with exit code 0.
+- BAM `@SQ` names and lengths are compared with the loaded FASTA before output; mismatches fail before any header is written.
+- Broken-pipe output (for example piping to `head`) exits quietly instead of printing an error.
+- BAM index discovery now accepts `.bam.bai`, alternate `.bai`, `.csi`, and CRAM `.crai`; CRAM is invoked with the reference via `-T`.
+- Read alignments are checked against reference/query bounds, producing a clear error instead of an internal index exception.
+- `--measure-run-time` now writes timing lines to stderr, keeping stdout valid as data.
+- Errors are reported as concise `error: ...` messages with exit code 1 instead of Crystal stack traces.
+- Headers are emitted after argument, region, FASTA, and index validation where possible.
+- FASTA parsing now strips line whitespace, skips blank lines, rejects empty headers, and rejects whitespace inside sequences.
+
+### Performance
+
+- Replaced per-character/per-operation string concatenation with `String::Builder`, removing the quadratic behavior on long reads.
+- Pre-uppercased reference sequences at load time and removed per-read `upcase`/`gsub` work.
+- Restricted CIGAR processing to the region of interest after crossing the region end.
+- Single-read benchmark (same input, before → after):
+
+| Read length | Before | After |
+|---|---|---|
+| 25 kb | 0.28 s | ~0.00 s |
+| 50 kb | 1.11 s | ~0.01 s |
+| 100 kb | 4.17 s | ~0.02 s |
+| 200 kb | 15.81 s | ~0.04 s |
+
+- A synthetic 10 kb region at ~100x coverage (150 bp single-end reads) completes in about 0.5 s with the release build (191 MB output); the upstream issue reported ~180 s for a similar region.
+
+### Changed
+
+- `--output-format 1` and `--output-format 2` output remains byte-identical for the existing demo dataset and the tested valid inputs.
+- Region coordinates are validated against the loaded FASTA before any `samtools` call.
+- Unknown or malformed SAM records with fewer than 11 fields are skipped rather than crashing.
+
+### Tests
+
+- Added Crystal specs for region parsing and CIGAR parsing (`src/spec/`).
+- Added `make test` covering the demo, regression cases, and optional gofasta parity.
+- Added regression cases for H/P clipping, `SEQ=*`, `-` rejection, zero/reversed/out-of-range/empty regions, STDIN overlap filtering, multi-region STDIN rejection, timing output separation, alternate `.bai`, paths with spaces, missing indexes, BAM/FASTA length mismatch, CRAM input, and format 2 reference rows.
+- Added `test/gofasta_parity.sh` to compare pairwise output with gofasta `sam toPairAlign` after normalizing gofasta's `N` padding to `-`.
+- Added a vendored positive dataset (`test/positive/`) with 94 cases: 4 gofasta v1.2.3 cases, 2 SAMv1 canonical cases, and 88 synthetic BAM + expected-MSA cases.
+- Added `make test` small positive subset and `make positive` full positive suite.
+- Added `test/positive/synthetic/generate.py`, an independent expected-MSA generator covering CIGAR H/P/S/I/D/N, boundaries, partial coverage, flags, multiple reads/references, reversed regions, and long reads.
+- Verified gofasta v1.2.3 `sam toPairAlign` parity live, and vendored gofasta expected outputs for offline tests.
+- Added `test/bench.sh` for before/after single-read benchmarks.
+
+### Known limitations
+
+- Gapped/padded reference cases from gofasta (`gapped_ref`, `skipins`, supplementary-combining cases) are excluded from the positive set because bam2msa does not yet model padded references or combine supplementary records.
+- CRISPResso2, BioExt, GIAB, and htslib test data are not part of this positive set: htslib/GIAB have no committed pairalign-MSA truth, and CRISPResso2 is deferred.
+- CRAM support was smoke-tested manually with samtools 1.9 and is covered by a regression smoke test, but not by a large CRAM fixture.
+- Insertions at the extreme left/right region boundary follow the existing pairwise cut semantics; no global insertion-column normalization is implemented yet.
+- Global MSA, WASM/Web, Rust rewrite, and unique allele frequency tables are out of scope for this change.

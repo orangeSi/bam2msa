@@ -1,0 +1,479 @@
+require "colorize"
+require "admiral"
+require "./readfasta"
+require "./region"
+require "./cigar"
+
+MISMATCH_COLOR = :red
+INDEL_COLOR    = :blue
+
+class Bam2Msa < Admiral::Command
+  define_argument ref,
+    description: "ref fasta file",
+    required: true
+  define_argument bam,
+    description: "bam alignemnt file or STDIN ",
+    required: true
+  define_argument regions : String,
+    description: "display read and ref msa alignment in these regions, example: chr1:1000-1200,chr2:2000-2300",
+    required: true
+  define_flag primary_only : Int32,
+    default: 1_i32,
+    description: "only for primary alignment. 0 mean all alingment, 1 is only primary alignment"
+  define_flag span_whole_region_read_only : Int32,
+    default: 0_i32,
+    description: "only for read which span the whole region. 0 mean all read which overlap with the region, 1 mean is read which span the whole region"
+  define_flag display_read_boundary : Int32,
+    default: 1_i32,
+    description: "display the read boundary, 0 mean not display"
+  define_flag measure_run_time : Int32,
+    default: 0_i32,
+    description: "measure the run time of code"
+  define_flag colorize_snp_indel : Int32,
+    default: 0_i32,
+    description: "colorize snp and indel of output, bam2msa ref.fa xx.bam chr1:xx-yy --colorize-snp-indel 1 |column -ts $'\\t'|less -RS"
+  define_flag output_format : Int32,
+    default: 1_i32,
+    description: "1 -> query_msa,ref_msa,consensus_msa,ref_cut_region,query_id,r1_or_r2,read_strand,FLAG_in_Bam,POS_in_Bam,MAPQ,CIGAR; 2 -> seq_type,id,alignment,consensus,r1_or_r2,read_strand,FLAG_in_Bam,POS_in_Bam,MAPQ,CIGAR"
+  define_help description: "convert bam to msa format for alignment file"
+  define_version "0.3"
+
+  def run
+    if ARGV.size == 0
+      puts "Contact: ilikeorangeapple@gmail.com or go to https://github.com/orangeSi/bam2msa/issues"
+      Bam2Msa.run "--help"
+    end
+
+    regions = Region.parse_regions(arguments.regions)
+    bam_arg = arguments.bam
+    if bam_arg.nil? || bam_arg == "-"
+      raise "error: please use STDIN instead of -"
+    end
+    bam = bam_arg
+
+    if bam == "STDIN" && regions.size > 1
+      raise "error: STDIN supports only one region; use a BAM file for multiple regions"
+    end
+
+    if flags.output_format != 1 && flags.output_format != 2
+      raise "error: --output-format only support 1 or 2 instead of #{flags.output_format}"
+    end
+
+    ref_names = regions.map(&.ref).uniq
+    t0 = Time.monotonic
+    ref = read_fasta(arguments.ref, chrs: ref_names)
+    validate_regions(regions, ref)
+    validate_bam_reference(bam, ref, regions)
+    if flags.measure_run_time >= 1
+      STDERR.puts "## read_fasta cost #{Time.monotonic - t0}"
+    end
+
+    t1 = Time.monotonic
+    regions.each do |region|
+      convert_bam2msa(
+        bam,
+        ref,
+        arguments.ref,
+        flags.primary_only,
+        region,
+        flags.span_whole_region_read_only,
+        flags.display_read_boundary,
+        flags.colorize_snp_indel,
+        flags.output_format
+      )
+    end
+    if flags.measure_run_time >= 1
+      STDERR.puts "## convert_bam2msa cost #{Time.monotonic - t1}"
+    end
+  end
+
+  private def validate_regions(regions : Array(Region), ref : Hash(String, String))
+    regions.each do |region|
+      seq = ref[region.ref]?
+      raise "error: ref id #{region.ref} in --regions is not exists in #{arguments.ref}" if seq.nil?
+      if region.end > seq.size
+        raise "error: ref #{region.ref} total size #{seq.size}bp, but region end is #{region.end} in --regions"
+      end
+    end
+  end
+
+  private def validate_bam_reference(bam : String, ref : Hash(String, String), regions : Array(Region))
+    return if bam == "STDIN"
+    raise "error: cann't find samtools in $PATH" unless Process.find_executable("samtools")
+
+    sq = {} of String => Int32
+    Process.run("samtools", ["view", "-H", bam], output: Process::Redirect::Pipe, error: Process::Redirect::Inherit) do |proc|
+      while line = proc.output.gets
+        next unless line.starts_with?("@SQ")
+        sn = nil
+        ln = nil
+        line.split('\t').each do |field|
+          if field.starts_with?("SN:")
+            sn = field[3..]
+          elsif field.starts_with?("LN:")
+            ln = field[3..].to_i32
+          end
+        end
+        if sn && ln
+          sq[sn] = ln
+        end
+      end
+    end
+    unless $?.success?
+      raise "error: samtools view -H failed for #{bam}"
+    end
+
+    regions.map(&.ref).uniq.each do |ref_name|
+      bam_len = sq[ref_name]?
+      raise "error: BAM header does not contain reference #{ref_name}" if bam_len.nil?
+      fasta_len = ref[ref_name].size
+      if bam_len != fasta_len
+        raise "error: BAM reference #{ref_name} length #{bam_len} != FASTA length #{fasta_len}"
+      end
+    end
+  end
+
+  private def convert_bam2msa(bam : String, ref : Hash(String, String), ref_path : String, primary_only : Int32, region : Region, span_whole_region_read_only : Int32, display_read_boundary : Int32, colorize_snp_indel : Int32, output_format : Int32)
+    first_row = true
+    if bam != "STDIN"
+      raise "error: cann't find samtools in $PATH" unless Process.find_executable("samtools")
+
+      index = find_index(bam)
+      if index.nil?
+        raise "error: no BAM/CRAM index found for #{bam}; expected #{bam}.bai, #{bam}.csi, or #{bam}.crai"
+      end
+
+      args = ["view"]
+      if bam.ends_with?(".cram")
+        args << "-T" << ref_path
+      end
+      args << bam << region.to_s
+
+      print_header(colorize_snp_indel, output_format)
+      Process.run("samtools", args, output: Process::Redirect::Pipe, error: Process::Redirect::Inherit) do |proc|
+        while line = proc.output.gets
+          first_row = process_oneline_of_bam(
+            line,
+            primary_only,
+            ref,
+            region,
+            span_whole_region_read_only,
+            display_read_boundary,
+            colorize_snp_indel,
+            output_format,
+            first_row
+          )
+        end
+      end
+      unless $?.success?
+        raise "error: samtools view failed for #{bam} #{region}"
+      end
+    else
+      print_header(colorize_snp_indel, output_format)
+      STDIN.each_line do |line|
+        next if line.starts_with?("@")
+        first_row = process_oneline_of_bam(
+          line,
+          primary_only,
+          ref,
+          region,
+          span_whole_region_read_only,
+          display_read_boundary,
+          colorize_snp_indel,
+          output_format,
+          first_row
+        )
+      end
+    end
+  end
+
+  private def find_index(bam : String) : String?
+    candidates = ["#{bam}.bai", "#{bam}.csi", "#{bam}.crai"]
+    if bam.ends_with?(".bam")
+      base = bam[0...-4]
+      candidates << "#{base}.bai" << "#{base}.csi"
+    elsif bam.ends_with?(".cram")
+      base = bam[0...-5]
+      candidates << "#{base}.crai"
+    end
+    candidates.find { |path| File.exists?(path) }
+  end
+
+  private def print_header(colorize_snp_indel : Int32, output_format : Int32)
+    if output_format == 1
+      puts "#query_msa\tref_msa\tconsensus_msa\tref_cut_region\tquery_id\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR"
+    else
+      alignment_title = if colorize_snp_indel == 0
+                          "alignment"
+                        else
+                          "alignment(" + "Red".colorize.back(MISMATCH_COLOR).to_s + "->mismatch; " + "Blue".colorize.back(INDEL_COLOR).to_s + "->insertion)"
+                        end
+      puts "#seq_type\tid\t#{alignment_title}\tconsensus\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR"
+    end
+  end
+
+  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, display_read_boundary : Int32, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool) : Bool
+    return first_row if line.empty?
+    msa = bam2msa_oneline(
+      line,
+      primary_only,
+      ref,
+      region,
+      span_whole_region_read_only,
+      display_read_boundary,
+      colorize_snp_indel
+    )
+    return first_row if msa.nil?
+
+    if output_format == 1
+      puts "#{msa.query_msa_color}\t#{msa.ref_msa_color}\t#{msa.consensus}\t#{msa.ref}:#{msa.ref_region}\t#{msa.query}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}"
+    else
+      if first_row
+        ref_line = "ref\t#{msa.ref}:#{msa.ref_region}\t#{msa.ref_msa.gsub(/-/, "")}\t\t\t\t\t\t\t"
+        if colorize_snp_indel == 0
+          puts ref_line
+        else
+          puts ref_line.colorize(:green).to_s
+        end
+      end
+      puts "query\t#{msa.query}\t#{msa.query_msa_color}\t#{msa.consensus}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}"
+    end
+
+    false
+  end
+
+  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, display_read_boundary : Int32, colorize_snp_indel : Int32) : MSA?
+    arr = line.split('\t')
+    return nil if arr.size < 11
+
+    rflag = arr[1].to_i32
+    ref_id = arr[2]
+    return nil unless ref_id == region.ref
+    return nil if primary_only >= 1 && (rflag & 2304) > 0
+    return nil if (rflag & 4) > 0
+
+    query_id = arr[0]
+    pos = arr[3].to_i32
+    mapq = arr[4].to_i32
+    raw_cigar = arr[5]
+    query_seq = arr[9]
+    return nil if query_seq == "*"
+    return nil if pos < 1
+
+    cigar = Cigar.new(raw_cigar)
+    read_end = cigar.ref_end(pos)
+    return nil if read_end < region.start || pos > region.end
+    return nil if span_whole_region_read_only >= 1 && (pos > region.start || read_end < region.end)
+    return nil if cigar.ref_span == 0
+
+    ref_seq = ref[region.ref]?
+    raise "error: ref id #{ref_id} in the bam is not exists in the ref file" if ref_seq.nil?
+    if read_end > ref_seq.size
+      raise "error: read #{query_id} alignment ends at #{read_end}, beyond reference #{ref_id} length #{ref_seq.size}"
+    end
+    if cigar.query_span != query_seq.size
+      raise "error: CIGAR query length #{cigar.query_span} != SEQ length #{query_seq.size} for read #{query_id}"
+    end
+
+    ref_pos = pos - 1
+    query_pos = 0
+    ref_builder = String::Builder.new
+    query_builder = String::Builder.new
+
+    ops = cigar.ops
+    first_non_h = 0
+    while first_non_h < ops.size && ops[first_non_h].op == 'H'
+      first_non_h += 1
+    end
+    leading_soft = (first_non_h < ops.size && ops[first_non_h].op == 'S') ? first_non_h : -1
+
+    last_non_h = ops.size - 1
+    while last_non_h >= 0 && ops[last_non_h].op == 'H'
+      last_non_h -= 1
+    end
+    trailing_soft = (last_non_h >= 0 && ops[last_non_h].op == 'S') ? last_non_h : -1
+
+    ops.each_with_index do |op, op_index|
+      len = op.length
+      if op_index == leading_soft
+        query_pos += len
+        next
+      end
+      next if op_index == trailing_soft
+
+      case op.op
+      when 'M', '=', 'X'
+        if ref_pos + len > ref_seq.size || query_pos + len > query_seq.size
+          raise "error: read #{query_id} alignment exceeds reference/query bounds"
+        end
+        ref_builder << ref_seq.byte_slice(ref_pos, len)
+        query_builder << query_seq.byte_slice(query_pos, len)
+        ref_pos += len
+        query_pos += len
+      when 'I', 'S'
+        if query_pos + len > query_seq.size
+          raise "error: read #{query_id} CIGAR exceeds SEQ length"
+        end
+        ref_builder << "-" * len
+        query_builder << query_seq.byte_slice(query_pos, len)
+        query_pos += len
+      when 'D', 'N'
+        if ref_pos + len > ref_seq.size
+          raise "error: read #{query_id} CIGAR exceeds reference length"
+        end
+        ref_builder << ref_seq.byte_slice(ref_pos, len)
+        query_builder << "-" * len
+        ref_pos += len
+      when 'H', 'P'
+        # consumes neither query nor reference
+      end
+      break if ref_pos > region.end
+    end
+
+    ref_full = ref_builder.to_s
+    query_full = query_builder.to_s
+    ref_bytes = ref_full.to_slice
+    query_bytes = query_full.to_slice
+
+    ref_cut = String::Builder.new
+    query_cut = String::Builder.new
+    ref_no_gap_count = 0
+
+    if pos > region.start
+      prefix_len = pos - region.start
+      ref_cut << ref_seq.byte_slice(region.start - 1, prefix_len)
+      ref_no_gap_count += prefix_len
+      if display_read_boundary >= 1
+        head = cigar.head_soft_clip
+        if head > 0
+          soft = head < prefix_len ? head : prefix_len
+          gap = prefix_len - soft
+          query_cut << " " * gap << "s" * soft
+        else
+          query_cut << " " * prefix_len
+        end
+      else
+        query_cut << "-" * prefix_len
+      end
+    end
+
+    ref_index = pos - 1
+    i = 0
+    while i < ref_bytes.size
+      byte = ref_bytes[i]
+      if ref_index >= region.start - 1 && ref_index <= region.end - 1
+        ref_cut << byte.unsafe_chr
+        query_cut << query_bytes[i].unsafe_chr
+        ref_no_gap_count += 1 unless byte == '-'.ord.to_u8
+      end
+      ref_index += 1 unless byte == '-'.ord.to_u8
+      i += 1
+    end
+
+    if ref_pos < region.end
+      suffix_len = region.end - ref_pos
+      ref_cut << ref_seq.byte_slice(ref_pos, suffix_len)
+      ref_no_gap_count += suffix_len
+      if display_read_boundary >= 1
+        tail = cigar.tail_soft_clip
+        if tail > 0
+          soft = tail < suffix_len ? tail : suffix_len
+          gap = suffix_len - soft
+          query_cut << "s" * soft << " " * gap
+        else
+          query_cut << " " * suffix_len
+        end
+      else
+        query_cut << "-" * suffix_len
+      end
+    end
+
+    ref_msa = ref_cut.to_s.upcase
+    query_msa = query_cut.to_s.upcase
+
+    if ref_no_gap_count != region.length
+      raise "error: reference window length #{ref_no_gap_count} != region length #{region.length} for read #{query_id}"
+    end
+    if query_msa.size != ref_msa.size
+      raise "error: ref_msa and query_msa size not equal for #{query_id} and #{raw_cigar}: #{query_msa.size} != #{ref_msa.size}"
+    end
+
+    consensus_builder = String::Builder.new
+    qbytes = query_msa.to_slice
+    rbytes = ref_msa.to_slice
+    j = 0
+    while j < qbytes.size
+      qe = qbytes[j].unsafe_chr
+      re = rbytes[j].unsafe_chr
+      if qe == re
+        if qe != '-'
+          consensus_builder << '='
+        else
+          raise "error: both query and ref have gap for read #{query_id} and ref #{ref_id}"
+        end
+      elsif qe != '-' && re != '-' && qe != 'S' && qe != ' '
+        consensus_builder << 'X'
+      elsif qe == '-' || re == '-'
+        consensus_builder << (qe == '-' ? 'D' : 'I')
+      elsif qe == 'S'
+        consensus_builder << 'S'
+      elsif qe == ' '
+        consensus_builder << ' '
+      else
+        raise "error: cannot make consensus for qe=#{qe} re=#{re} in read #{query_id}"
+      end
+      j += 1
+    end
+    consensus = consensus_builder.to_s
+
+    strand = (rflag & 16) != 0 ? "-" : "+"
+    r1_or_r2 = "se"
+    if (rflag & 64) != 0
+      r1_or_r2 = "read1"
+    elsif (rflag & 128) != 0
+      r1_or_r2 = "read2"
+    end
+
+    MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, colorize_snp_indel)
+  end
+
+  struct MSA
+    property ref, ref_region, ref_msa, query, query_msa, consensus, cigar, flag, pos, mapq, r1_or_r2, strand, ref_msa_color, query_msa_color
+
+    def initialize(@ref : String, @ref_region : String, @ref_msa : String, @query : String, @query_msa : String, @consensus : String, @cigar : String, @flag : Int32, @pos : Int32, @mapq : Int32, @r1_or_r2 : String, @strand : String, colorize_snp_indel : Int32)
+      if colorize_snp_indel > 0
+        query_builder = String::Builder.new
+        ref_builder = String::Builder.new
+        qbytes = @query_msa.to_slice
+        rbytes = @ref_msa.to_slice
+        i = 0
+        while i < qbytes.size
+          qe = qbytes[i].unsafe_chr
+          re = rbytes[i].unsafe_chr
+          if qe == ' ' || re == ' '
+            query_builder << qe
+            ref_builder << re
+          elsif qe == '-'
+            query_builder << qe
+            ref_builder << re.colorize.back(INDEL_COLOR).to_s
+          elsif re == '-'
+            query_builder << qe.colorize.back(INDEL_COLOR).to_s
+            ref_builder << re
+          elsif qe != re
+            query_builder << qe.colorize.back(MISMATCH_COLOR).to_s
+            ref_builder << re.colorize.back(MISMATCH_COLOR).to_s
+          else
+            query_builder << qe
+            ref_builder << re
+          end
+          i += 1
+        end
+        @query_msa_color = query_builder.to_s
+        @ref_msa_color = ref_builder.to_s
+      else
+        @query_msa_color = @query_msa
+        @ref_msa_color = @ref_msa
+      end
+    end
+  end
+end
