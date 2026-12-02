@@ -1,25 +1,34 @@
 # bam2msa
 
-**Current version: v0.4.0 (2026-12-02)**
+**Current version: v0.5.0 (2026-12-02)**
 
 Convert an alignment BAM/CRAM file to pairwise read-vs-reference alignments
 (MSA-style rows) in a selected reference region. This release is the stabilized
 Crystal pairwise CLI: correctness fixes, linear-time alignment construction, and
 a vendored positive dataset with expected pairwise MSAs.
 
-## What changed in v0.4.0
+## What changed in v0.5.0
+
+- Expanded the positive dataset to 281 cases: gofasta v1.2.3 with 20 regions
+  per dataset, a 20-region real BWA demo BAM group, SAMv1 canonical cases, and
+  199 synthetic cases.
+- Added a 37-category synthetic coverage grid, each tested in full-reference,
+  local-inside, and local-span contexts; `check_coverage.py` enforces it.
+- Added reproducible fixture builders (`build_regions.py`, `build_manifest.py`)
+  and a full/local region coverage checker.
+- `make test` runs the 53-case small subset; `make positive` runs all 281 cases.
+- No CLI behavior changes beyond v0.4.0.
+
+## Core fixes carried from v0.4.0
 
 - Fixed hard-clip (`H`) and padding (`P`) CIGAR crashes, `SEQ=*`, region
   validation, STDIN overlap/multi-region handling, BAM index/CRAM handling,
   BAM/FASTA length checks, timer output, and error reporting.
 - Removed the quadratic string-building bottleneck with `String::Builder`.
-- Added a 281-case positive dataset: gofasta v1.2.3 (20 regions per dataset plus a real BWA BAM group), SAMv1 canonical, and
-  independent synthetic BAM + expected-MSA cases.
-- Added `make test` (small subset) and `make positive` (full suite).
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
-## Scope of v0.4.0
+## Scope of v0.5.0
 
 This version implements **pairwise read-vs-reference alignment**. Global
 multiple-sequence alignment, WebAssembly/Web UI, the Rust rewrite, and allele
@@ -173,7 +182,7 @@ output) completes in about 0.5 s.
 ## WebAssembly
 
 The existing WASM build script is `src/cr.to.wasm.sh`. It is legacy and is not
-part of the v0.4.0 test/release matrix:
+part of the v0.5.0 test/release matrix:
 
 ```bash
 samtools view data/out.bwa.bam \
@@ -182,6 +191,6 @@ samtools view data/out.bwa.bam \
 
 ## Release
 
-- Tag: `v0.4.0`
+- Tag: `v0.5.0`
 - Branch: `fix/crystal-cli-correctness-perf`
 - See [CHANGELOG.md](CHANGELOG.md).

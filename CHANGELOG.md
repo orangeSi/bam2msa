@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
+Expanded positive-dataset release. No CLI behavior changes beyond v0.4.0.
+
+### Added
+
+- Expanded the positive dataset to 281 cases: 60 gofasta v1.2.3 cases (20 regions per dataset), 20 real BWA demo-BAM cases, 2 SAMv1 canonical cases, and 199 synthetic BAM + expected-MSA cases.
+- Added a 37-category synthetic coverage grid evaluated in full-reference, local-inside, and local-span contexts.
+- Added `test/positive/check_coverage.py` to enforce full/local coverage for every synthetic category.
+- Added `test/positive/public/gofasta/build_regions.py`, `test/positive/public/real_bwa/build_regions.py`, and `test/positive/build_manifest.py` for reproducible fixture generation.
+
+### Changed
+
+- `make test` now runs the 53-case small positive subset; `make positive` runs all 281 cases.
+- Updated README and positive-dataset documentation for v0.5.0.
+
 ## [0.4.0] - 2026-12-02
 
 First tagged release of the stabilized Crystal pairwise CLI.
