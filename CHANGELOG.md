@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Tests
+
+- Added a real CRISPResso2 smallGenome BAM fixture (500 reads) with four full/amplicon regions: full chr9/chr11 and HEK3/FANCF.
+- Added a 20-region real BWA demo-BAM fixture and expanded the gofasta positive set to 20 regions per dataset.
+- Added a fair same-SAM core throughput benchmark (`test/bench_core.py`, `make core-bench`) and documented the positive-case startup and core-benchmark results in README.
+- Positive suite is now 291 cases (61 in the small subset): 60 gofasta, 20 real BWA, 2 SAMv1, 4 CRISPResso2, and 205 synthetic.
+
 ## [0.6.0] - 2026-12-03
 
 Character-semantics and metadata release. This is a breaking CLI/output change.

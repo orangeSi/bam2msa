@@ -48,6 +48,19 @@ def main():
             rel(real / "expected" / f"{name}.tsv"),
             rel(real / "expected" / f"{name}.fa"), small, note,
         ])
+    c2 = ROOT / "public/crispresso2"
+    for line in (c2 / "regions.tsv").read_text().splitlines()[1:]:
+        if not line.strip():
+            continue
+        ref, start, end, small, note = line.split("\t")
+        name = f"crispresso2_{ref}_{start}_{end}"
+        rows.append([
+            name, "crispresso2", "gofasta",
+            rel(c2 / "bam/Both.Cas9.fastq.smallGenome.bam"), rel(c2 / "ref/smallGenome.fa"),
+            f"{ref}:{start}-{end}", "1", "0", "-", "-", "-",
+            rel(c2 / "expected" / f"{name}.tsv"), rel(c2 / "expected" / f"{name}.fa"),
+            small, note,
+        ])
     for line in (ROOT / "synthetic/manifest.tsv").read_text().splitlines()[1:]:
         if line.strip():
             rows.append(line.split("\t"))
