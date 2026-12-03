@@ -1,6 +1,22 @@
 require "./bam2msa_cli"
 
-if ARGV.any? { |arg| arg == "-" }
+VALUE_FLAGS = [
+  "--primary-only",
+  "--span-whole-region-read-only",
+  "--measure-run-time",
+  "--colorize-snp-indel",
+  "--output-format",
+  "--gap-char",
+  "--boundary-char",
+  "--softclip-char",
+]
+
+# Reject a positional "-" before Admiral can turn it into a nil argument.
+# A "-" immediately after a value-taking flag is a flag value, not a BAM path.
+ARGV.each_with_index do |arg, index|
+  next unless arg == "-"
+  previous = index > 0 ? ARGV[index - 1] : nil
+  next if previous && VALUE_FLAGS.includes?(previous)
   STDERR.puts "error: please use STDIN instead of -"
   exit 1
 end

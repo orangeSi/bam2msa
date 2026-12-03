@@ -250,7 +250,8 @@ Performance:
   - 60 gofasta v1.2.3 cases (BAM + expected MSA; 20 regions per dataset)
   - 20 real BWA demo-BAM cases
   - 2 SAMv1 canonical cases
-  - 199 synthetic BAM + expected-MSA cases with a 37-category full/local coverage grid
-- [x] `make test` runs the 53-case small subset; `make positive` runs all 281 cases.
+  - 205 synthetic BAM + expected-MSA cases with a 37-category full/local coverage grid and visible-character cases
+- [x] `make test` runs the 59-case small subset; `make positive` runs all 287 cases.
+- [x] v0.6.0 character semantics: gap/boundary/softclip flags and metadata columns.
 - [x] Live gofasta v1.2.3 `sam toPairAlign` parity passes.
 - [ ] Rust/WASM/global MSA remain out of scope for this branch.

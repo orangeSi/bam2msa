@@ -15,7 +15,7 @@ FAILS=0
 TOTAL=0
 
 # Skip the header row.
-tail -n +2 "$MANIFEST" | while IFS="$(printf '\t')" read -r id source mode bam ref region primary_only span_whole display expected_tsv expected_fa small note; do
+tail -n +2 "$MANIFEST" | while IFS="$(printf '\t')" read -r id source mode bam ref region primary_only span_whole gap_char boundary_char softclip_char expected_tsv expected_fa small note; do
   [ -n "$id" ] || continue
   if [ "$SMALL_ONLY" = "1" ] && [ "$small" != "1" ]; then
     continue
@@ -34,7 +34,9 @@ tail -n +2 "$MANIFEST" | while IFS="$(printf '\t')" read -r id source mode bam r
   if ! "$BIN" "$ref" "$bam" "$region" \
       --primary-only "$primary_only" \
       --span-whole-region-read-only "$span_whole" \
-      --display-read-boundary "$display" \
+      --gap-char "$gap_char" \
+      --boundary-char "$boundary_char" \
+      --softclip-char "$softclip_char" \
       > "$TMP/out" 2> "$TMP/err"; then
     echo "FAIL $id: bam2msa exited non-zero" >&2
     cat "$TMP/err" >&2
@@ -52,5 +54,5 @@ tail -n +2 "$MANIFEST" | while IFS="$(printf '\t')" read -r id source mode bam r
 done
 
 # The loop runs in a subshell because it is in a pipeline; count independently.
-TOTAL=$(tail -n +2 "$MANIFEST" | awk -F '\t' -v s="$SMALL_ONLY" 'NF>1 && (s!="1" || $12=="1") {n++} END{print n+0}')
+TOTAL=$(tail -n +2 "$MANIFEST" | awk -F '\t' -v s="$SMALL_ONLY" 'NF>1 && (s!="1" || $14=="1") {n++} END{print n+0}')
 echo "ok, positive tests passed: $TOTAL cases (small_only=$SMALL_ONLY)"

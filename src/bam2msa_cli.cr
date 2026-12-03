@@ -23,9 +23,15 @@ class Bam2Msa < Admiral::Command
   define_flag span_whole_region_read_only : Int32,
     default: 0_i32,
     description: "only for read which span the whole region. 0 mean all read which overlap with the region, 1 mean is read which span the whole region"
-  define_flag display_read_boundary : Int32,
-    default: 1_i32,
-    description: "display the read boundary, 0 mean not display"
+  define_flag gap_char : String,
+    default: "-",
+    description: "character for internal deletion and ref-side insertion gaps"
+  define_flag boundary_char : String,
+    default: "~",
+    description: "single character for reference positions outside the read alignment"
+  define_flag softclip_char : String,
+    default: "s",
+    description: "single character for terminal soft clips"
   define_flag measure_run_time : Int32,
     default: 0_i32,
     description: "measure the run time of code"
@@ -36,7 +42,7 @@ class Bam2Msa < Admiral::Command
     default: 1_i32,
     description: "1 -> query_msa,ref_msa,consensus_msa,ref_cut_region,query_id,r1_or_r2,read_strand,FLAG_in_Bam,POS_in_Bam,MAPQ,CIGAR; 2 -> seq_type,id,alignment,consensus,r1_or_r2,read_strand,FLAG_in_Bam,POS_in_Bam,MAPQ,CIGAR"
   define_help description: "convert bam to msa format for alignment file"
-  define_version "0.5.0"
+  define_version "0.6.0"
 
   def run
     if ARGV.size == 0
@@ -58,6 +64,9 @@ class Bam2Msa < Admiral::Command
     if flags.output_format != 1 && flags.output_format != 2
       raise "error: --output-format only support 1 or 2 instead of #{flags.output_format}"
     end
+    gap_char = validate_char("--gap-char", flags.gap_char)
+    boundary_char = validate_char("--boundary-char", flags.boundary_char)
+    softclip_char = validate_char("--softclip-char", flags.softclip_char)
 
     ref_names = regions.map(&.ref).uniq
     t0 = Time.monotonic
@@ -77,7 +86,9 @@ class Bam2Msa < Admiral::Command
         flags.primary_only,
         region,
         flags.span_whole_region_read_only,
-        flags.display_read_boundary,
+        gap_char,
+        boundary_char,
+        softclip_char,
         flags.colorize_snp_indel,
         flags.output_format
       )
@@ -133,7 +144,17 @@ class Bam2Msa < Admiral::Command
     end
   end
 
-  private def convert_bam2msa(bam : String, ref : Hash(String, String), ref_path : String, primary_only : Int32, region : Region, span_whole_region_read_only : Int32, display_read_boundary : Int32, colorize_snp_indel : Int32, output_format : Int32)
+  private def validate_char(name : String, value : String) : Char
+    raise "error: #{name} must be a single ASCII character" if value.bytesize != 1
+    char = value[0]
+    raise "error: #{name} must not be whitespace or a control character" if char.whitespace? || char.ord < 32
+    if {"A", "C", "G", "T", "N"}.includes?(char.to_s.upcase)
+      raise "error: #{name} must not be a DNA base character"
+    end
+    char
+  end
+
+  private def convert_bam2msa(bam : String, ref : Hash(String, String), ref_path : String, primary_only : Int32, region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32)
     first_row = true
     if bam != "STDIN"
       raise "error: cann't find samtools in $PATH" unless Process.find_executable("samtools")
@@ -158,7 +179,9 @@ class Bam2Msa < Admiral::Command
             ref,
             region,
             span_whole_region_read_only,
-            display_read_boundary,
+            gap_char,
+            boundary_char,
+            softclip_char,
             colorize_snp_indel,
             output_format,
             first_row
@@ -178,7 +201,9 @@ class Bam2Msa < Admiral::Command
           ref,
           region,
           span_whole_region_read_only,
-          display_read_boundary,
+          gap_char,
+          boundary_char,
+          softclip_char,
           colorize_snp_indel,
           output_format,
           first_row
@@ -201,18 +226,18 @@ class Bam2Msa < Admiral::Command
 
   private def print_header(colorize_snp_indel : Int32, output_format : Int32)
     if output_format == 1
-      puts "#query_msa\tref_msa\tconsensus_msa\tref_cut_region\tquery_id\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR"
+      puts "#query_msa\tref_msa\tconsensus_msa\tref_cut_region\tquery_id\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR\tread_start\tread_end\tsoftclip_left\tsoftclip_right"
     else
       alignment_title = if colorize_snp_indel == 0
                           "alignment"
                         else
                           "alignment(" + "Red".colorize.back(MISMATCH_COLOR).to_s + "->mismatch; " + "Blue".colorize.back(INDEL_COLOR).to_s + "->insertion)"
                         end
-      puts "#seq_type\tid\t#{alignment_title}\tconsensus\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR"
+      puts "#seq_type\tid\t#{alignment_title}\tconsensus\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR\tread_start\tread_end\tsoftclip_left\tsoftclip_right"
     end
   end
 
-  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, display_read_boundary : Int32, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool) : Bool
+  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool) : Bool
     return first_row if line.empty?
     msa = bam2msa_oneline(
       line,
@@ -220,29 +245,31 @@ class Bam2Msa < Admiral::Command
       ref,
       region,
       span_whole_region_read_only,
-      display_read_boundary,
+      gap_char,
+      boundary_char,
+      softclip_char,
       colorize_snp_indel
     )
     return first_row if msa.nil?
 
     if output_format == 1
-      puts "#{msa.query_msa_color}\t#{msa.ref_msa_color}\t#{msa.consensus}\t#{msa.ref}:#{msa.ref_region}\t#{msa.query}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}"
+      puts "#{msa.query_msa_color}\t#{msa.ref_msa_color}\t#{msa.consensus}\t#{msa.ref}:#{msa.ref_region}\t#{msa.query}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.read_start}\t#{msa.read_end}\t#{msa.softclip_left}\t#{msa.softclip_right}"
     else
       if first_row
-        ref_line = "ref\t#{msa.ref}:#{msa.ref_region}\t#{msa.ref_msa.gsub(/-/, "")}\t\t\t\t\t\t\t"
+        ref_line = "ref\t#{msa.ref}:#{msa.ref_region}\t#{msa.ref_msa.gsub(msa.gap_char.to_s, "")}\t\t\t\t\t\t\t\t\t\t\t"
         if colorize_snp_indel == 0
           puts ref_line
         else
           puts ref_line.colorize(:green).to_s
         end
       end
-      puts "query\t#{msa.query}\t#{msa.query_msa_color}\t#{msa.consensus}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}"
+      puts "query\t#{msa.query}\t#{msa.query_msa_color}\t#{msa.consensus}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.read_start}\t#{msa.read_end}\t#{msa.softclip_left}\t#{msa.softclip_right}"
     end
 
     false
   end
 
-  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, display_read_boundary : Int32, colorize_snp_indel : Int32) : MSA?
+  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32) : MSA?
     arr = line.split('\t')
     return nil if arr.size < 11
 
@@ -256,7 +283,7 @@ class Bam2Msa < Admiral::Command
     pos = arr[3].to_i32
     mapq = arr[4].to_i32
     raw_cigar = arr[5]
-    query_seq = arr[9]
+    query_seq = arr[9].upcase
     return nil if query_seq == "*"
     return nil if pos < 1
 
@@ -314,7 +341,7 @@ class Bam2Msa < Admiral::Command
         if query_pos + len > query_seq.size
           raise "error: read #{query_id} CIGAR exceeds SEQ length"
         end
-        ref_builder << "-" * len
+        ref_builder << gap_char.to_s * len
         query_builder << query_seq.byte_slice(query_pos, len)
         query_pos += len
       when 'D', 'N'
@@ -322,7 +349,7 @@ class Bam2Msa < Admiral::Command
           raise "error: read #{query_id} CIGAR exceeds reference length"
         end
         ref_builder << ref_seq.byte_slice(ref_pos, len)
-        query_builder << "-" * len
+        query_builder << gap_char.to_s * len
         ref_pos += len
       when 'H', 'P'
         # consumes neither query nor reference
@@ -343,17 +370,13 @@ class Bam2Msa < Admiral::Command
       prefix_len = pos - region.start
       ref_cut << ref_seq.byte_slice(region.start - 1, prefix_len)
       ref_no_gap_count += prefix_len
-      if display_read_boundary >= 1
-        head = cigar.head_soft_clip
-        if head > 0
-          soft = head < prefix_len ? head : prefix_len
-          gap = prefix_len - soft
-          query_cut << " " * gap << "s" * soft
-        else
-          query_cut << " " * prefix_len
-        end
+      head = cigar.head_soft_clip
+      if head > 0
+        soft = head < prefix_len ? head : prefix_len
+        gap = prefix_len - soft
+        query_cut << boundary_char.to_s * gap << softclip_char.to_s * soft
       else
-        query_cut << "-" * prefix_len
+        query_cut << boundary_char.to_s * prefix_len
       end
     end
 
@@ -364,9 +387,9 @@ class Bam2Msa < Admiral::Command
       if ref_index >= region.start - 1 && ref_index <= region.end - 1
         ref_cut << byte.unsafe_chr
         query_cut << query_bytes[i].unsafe_chr
-        ref_no_gap_count += 1 unless byte == '-'.ord.to_u8
+        ref_no_gap_count += 1 unless byte == gap_char.ord.to_u8
       end
-      ref_index += 1 unless byte == '-'.ord.to_u8
+      ref_index += 1 unless byte == gap_char.ord.to_u8
       i += 1
     end
 
@@ -374,22 +397,18 @@ class Bam2Msa < Admiral::Command
       suffix_len = region.end - ref_pos
       ref_cut << ref_seq.byte_slice(ref_pos, suffix_len)
       ref_no_gap_count += suffix_len
-      if display_read_boundary >= 1
-        tail = cigar.tail_soft_clip
-        if tail > 0
-          soft = tail < suffix_len ? tail : suffix_len
-          gap = suffix_len - soft
-          query_cut << "s" * soft << " " * gap
-        else
-          query_cut << " " * suffix_len
-        end
+      tail = cigar.tail_soft_clip
+      if tail > 0
+        soft = tail < suffix_len ? tail : suffix_len
+        gap = suffix_len - soft
+        query_cut << softclip_char.to_s * soft << boundary_char.to_s * gap
       else
-        query_cut << "-" * suffix_len
+        query_cut << boundary_char.to_s * suffix_len
       end
     end
 
-    ref_msa = ref_cut.to_s.upcase
-    query_msa = query_cut.to_s.upcase
+    ref_msa = ref_cut.to_s
+    query_msa = query_cut.to_s
 
     if ref_no_gap_count != region.length
       raise "error: reference window length #{ref_no_gap_count} != region length #{region.length} for read #{query_id}"
@@ -406,19 +425,19 @@ class Bam2Msa < Admiral::Command
       qe = qbytes[j].unsafe_chr
       re = rbytes[j].unsafe_chr
       if qe == re
-        if qe != '-'
+        if qe != gap_char
           consensus_builder << '='
         else
           raise "error: both query and ref have gap for read #{query_id} and ref #{ref_id}"
         end
-      elsif qe != '-' && re != '-' && qe != 'S' && qe != ' '
+      elsif qe == gap_char || re == gap_char
+        consensus_builder << (qe == gap_char ? 'D' : 'I')
+      elsif qe == boundary_char
+        consensus_builder << boundary_char
+      elsif qe == softclip_char
+        consensus_builder << softclip_char
+      elsif qe != gap_char && re != gap_char
         consensus_builder << 'X'
-      elsif qe == '-' || re == '-'
-        consensus_builder << (qe == '-' ? 'D' : 'I')
-      elsif qe == 'S'
-        consensus_builder << 'S'
-      elsif qe == ' '
-        consensus_builder << ' '
       else
         raise "error: cannot make consensus for qe=#{qe} re=#{re} in read #{query_id}"
       end
@@ -434,13 +453,13 @@ class Bam2Msa < Admiral::Command
       r1_or_r2 = "read2"
     end
 
-    MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, colorize_snp_indel)
+    MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, pos, read_end, cigar.head_soft_clip, cigar.tail_soft_clip, gap_char, boundary_char, softclip_char, colorize_snp_indel)
   end
 
   struct MSA
-    property ref, ref_region, ref_msa, query, query_msa, consensus, cigar, flag, pos, mapq, r1_or_r2, strand, ref_msa_color, query_msa_color
+    property ref, ref_region, ref_msa, query, query_msa, consensus, cigar, flag, pos, mapq, r1_or_r2, strand, read_start, read_end, softclip_left, softclip_right, gap_char, ref_msa_color, query_msa_color
 
-    def initialize(@ref : String, @ref_region : String, @ref_msa : String, @query : String, @query_msa : String, @consensus : String, @cigar : String, @flag : Int32, @pos : Int32, @mapq : Int32, @r1_or_r2 : String, @strand : String, colorize_snp_indel : Int32)
+    def initialize(@ref : String, @ref_region : String, @ref_msa : String, @query : String, @query_msa : String, @consensus : String, @cigar : String, @flag : Int32, @pos : Int32, @mapq : Int32, @r1_or_r2 : String, @strand : String, @read_start : Int32, @read_end : Int32, @softclip_left : Int32, @softclip_right : Int32, @gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32)
       if colorize_snp_indel > 0
         query_builder = String::Builder.new
         ref_builder = String::Builder.new
@@ -450,13 +469,13 @@ class Bam2Msa < Admiral::Command
         while i < qbytes.size
           qe = qbytes[i].unsafe_chr
           re = rbytes[i].unsafe_chr
-          if qe == ' ' || re == ' '
+          if qe == boundary_char || qe == softclip_char || re == boundary_char || re == softclip_char
             query_builder << qe
             ref_builder << re
-          elsif qe == '-'
+          elsif qe == gap_char
             query_builder << qe
             ref_builder << re.colorize.back(INDEL_COLOR).to_s
-          elsif re == '-'
+          elsif re == gap_char
             query_builder << qe.colorize.back(INDEL_COLOR).to_s
             ref_builder << re
           elsif qe != re

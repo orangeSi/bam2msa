@@ -1,23 +1,34 @@
 # bam2msa
 
-**Current version: v0.5.0 (2026-12-02)**
+**Current version: v0.6.0 (2026-12-03)**
 
 Convert an alignment BAM/CRAM file to pairwise read-vs-reference alignments
 (MSA-style rows) in a selected reference region. This release is the stabilized
 Crystal pairwise CLI: correctness fixes, linear-time alignment construction, and
 a vendored positive dataset with expected pairwise MSAs.
 
+## What changed in v0.6.0
+
+- Replaced `--display-read-boundary` with explicit character controls:
+  `--gap-char` (default `-`), `--boundary-char` (default `~`), and
+  `--softclip-char` (default `s`); all must be single characters and cannot
+  be `A/C/G/T/N`.
+- `ref_msa` never contains boundary/softclip characters; it is the reference
+  sequence plus `gap-char` only at insertion columns.
+- `query_msa` distinguishes internal deletion (`gap-char`), outside-read
+  positions (`boundary-char`), and terminal soft clips (`softclip-char`).
+- `consensus` uses `boundary-char` for uncovered positions and the configured
+  `softclip-char` for soft clips.
+- Added trailing metadata columns to formats 1 and 2:
+  `read_start`, `read_end`, `softclip_left`, `softclip_right`.
+- Expanded the positive suite to 287 cases, including visible-character tests
+  for boundary, internal deletion, and soft clip combinations.
+- `make test` runs 59 cases; `make positive` runs all 287.
+
 ## What changed in v0.5.0
 
-- Expanded the positive dataset to 281 cases: gofasta v1.2.3 with 20 regions
-  per dataset, a 20-region real BWA demo BAM group, SAMv1 canonical cases, and
-  199 synthetic cases.
-- Added a 37-category synthetic coverage grid, each tested in full-reference,
-  local-inside, and local-span contexts; `check_coverage.py` enforces it.
-- Added reproducible fixture builders (`build_regions.py`, `build_manifest.py`)
-  and a full/local region coverage checker.
-- `make test` runs the 53-case small subset; `make positive` runs all 281 cases.
-- No CLI behavior changes beyond v0.4.0.
+- Expanded the positive dataset to 281 cases and added a 37-category
+  full/local synthetic coverage grid.
 
 ## Core fixes carried from v0.4.0
 
@@ -28,7 +39,7 @@ a vendored positive dataset with expected pairwise MSAs.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
-## Scope of v0.5.0
+## Scope of v0.6.0
 
 This version implements **pairwise read-vs-reference alignment**. Global
 multiple-sequence alignment, WebAssembly/Web UI, the Rust rewrite, and allele
@@ -42,8 +53,8 @@ must be writable.
 
 ```bash
 make build                              # builds bin/bam2msa
-make test                               # specs + demo + regression + 53-case positive subset
-make positive                           # full 281-case positive dataset
+make test                               # specs + demo + regression + 59-case positive subset
+make positive                           # full 287-case positive dataset
 make test GOFASTA=/path/to/gofasta      # also runs live gofasta v1.2.3 parity
 make bench                              # single-read benchmarks
 ```
@@ -93,7 +104,9 @@ Usage:
 
 Flags:
   --colorize-snp-indel (default: 0)
-  --display-read-boundary (default: 1)
+  --gap-char (default: -)
+  --boundary-char (default: ~)
+  --softclip-char (default: s)
   --measure-run-time (default: 0)
   --primary-only (default: 1)
   --span-whole-region-read-only (default: 0)
@@ -119,8 +132,17 @@ Arguments:
 - Use `STDIN` (not `-`) to read SAM from standard input.
 - Run-time measurements are written to stderr.
 - Errors are reported as concise `error: ...` messages with exit code 1.
-- `--output-format 1` and `--output-format 2` remain compatible with the existing demo
-  output for valid inputs.
+- Default characters: internal gap `-`, read-boundary `~`, soft clip `s`.
+- `ref_msa` contains only reference bases and `gap-char` at insertion columns;
+  it never contains `boundary-char` or `softclip-char`.
+- `query_msa` can contain `boundary-char` (outside read), `softclip-char`
+  (terminal soft clip), and `gap-char` (internal deletion).
+- `consensus` uses `boundary-char` for uncovered positions and
+  `softclip-char` for soft clips.
+- Formats 1 and 2 append `read_start`, `read_end`, `softclip_left`,
+  `softclip_right`.
+- For a pure MSA-safe output, use:
+  `--gap-char - --boundary-char - --softclip-char -`.
 
 ## Pairwise correctness
 
@@ -136,7 +158,7 @@ positive row must provide both `expected.tsv` and `expected.fa`.
 - 60 vendored gofasta v1.2.3 cases: 20 reference regions each for `aln_pairwise`, `aln_equals`, and `aln_twosq_pairwise` (`public/gofasta/`)
 - 20 real BWA demo-BAM cases across full/local reference regions (`public/real_bwa/`)
 - 2 SAMv1 canonical cases (`public/sam_spec/`)
-- 199 independent synthetic BAM + expected-MSA cases (`synthetic/`), including a 37-category × full/local_inside/local_span coverage grid
+- 205 independent synthetic BAM + expected-MSA cases (`synthetic/`), including a 37-category × full/local_inside/local_span coverage grid and visible boundary/softclip character tests
 
 The full suite covers full-reference and local regions, CIGAR
 `M/=/X/I/D/N/S/H/P`, boundary insertions/deletions, partial coverage, flags,
@@ -145,8 +167,8 @@ The synthetic coverage grid has 37 categories in full, local-inside, and
 local-span contexts.
 
 ```bash
-make test       # 53-case small subset
-make positive   # all 281 cases
+make test       # 59-case small subset
+make positive   # all 287 cases
 ```
 
 See [test/positive/README.md](test/positive/README.md) for provenance,
@@ -177,12 +199,12 @@ output) completes in about 0.5 s.
 - Left/right boundary insertions follow existing pairwise cut semantics; no
   global insertion-column normalization yet.
 - Global MSA, WASM/Web, Rust rewrite, and unique allele frequency tables are out
-  of scope for v0.4.0.
+  of scope for v0.6.0.
 
 ## WebAssembly
 
 The existing WASM build script is `src/cr.to.wasm.sh`. It is legacy and is not
-part of the v0.5.0 test/release matrix:
+part of the v0.6.0 test/release matrix:
 
 ```bash
 samtools view data/out.bwa.bam \
@@ -191,6 +213,6 @@ samtools view data/out.bwa.bam \
 
 ## Release
 
-- Tag: `v0.5.0`
+- Tag: `v0.6.0`
 - Branch: `fix/crystal-cli-correctness-perf`
 - See [CHANGELOG.md](CHANGELOG.md).

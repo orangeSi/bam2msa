@@ -22,7 +22,7 @@ def main():
         rows.append([
             f"gofasta_{name}", "gofasta", "gofasta",
             rel(A / "bam" / f"{dataset}.bam"), rel(A / "ref/ref.fasta"),
-            f"ref:{start}-{end}", "1", "0", "0",
+            f"ref:{start}-{end}", "1", "0", "-", "-", "-",
             rel(A / "expected" / f"{name}.tsv"), rel(A / "expected" / f"{name}.fa"),
             small, note,
         ])
@@ -32,7 +32,7 @@ def main():
     ]:
         rows.append([
             cid, "sam_spec", "sam_spec", rel(B / "reads.bam"), rel(B / "ref.fa"),
-            "ref:1-45", po, "0", "0", rel(B / tsv), rel(B / fa), "1",
+            "ref:1-45", po, "0", "-", "-", "-", rel(B / tsv), rel(B / fa), "1",
             "SAMv1 canonical example",
         ])
     real = ROOT / "public/real_bwa"
@@ -44,7 +44,7 @@ def main():
         rows.append([
             f"gofasta_{name}", "gofasta", "gofasta",
             rel(real / "bam/sample.bam"), rel(real / "ref/ref.fa"),
-            f"NC_045512.2_1bp_to_1680bp:{start}-{end}", "1", "0", "0",
+            f"NC_045512.2_1bp_to_1680bp:{start}-{end}", "1", "0", "-", "-", "-",
             rel(real / "expected" / f"{name}.tsv"),
             rel(real / "expected" / f"{name}.fa"), small, note,
         ])
@@ -52,10 +52,10 @@ def main():
         if line.strip():
             rows.append(line.split("\t"))
     with open(ROOT / "manifest.tsv", "w") as out:
-        out.write("id\tsource\tmode\tbam\tref\tregion\tprimary_only\tspan_whole\tdisplay\texpected_tsv\texpected_fa\tsmall\tnote\n")
+        out.write("id\tsource\tmode\tbam\tref\tregion\tprimary_only\tspan_whole\tgap_char\tboundary_char\tsoftclip_char\texpected_tsv\texpected_fa\tsmall\tnote\n")
         for r in rows:
-            out.write("\t".join(r) + "\n")
-    print(f"wrote {len(rows)} cases ({sum(1 for r in rows if r[11] == '1')} small)")
+            out.write("\t".join(r).rstrip() + "\n")
+    print(f"wrote {len(rows)} cases ({sum(1 for r in rows if r[13] == '1')} small)")
 
 
 if __name__ == "__main__":

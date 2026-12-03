@@ -31,8 +31,8 @@ pairwise-parity fixture match bam2msa's primary-only semantics. The
 `aln_twosq` input was filtered to the `ref` reference for the same reason.
 Each gofasta dataset is exercised over 20 regions (full reference plus local
 windows), matching gofasta's `--start/--end` support. The full positive suite is
-281 cases (60 gofasta, 20 real BWA, 2 SAMv1, 199 synthetic); `make test` runs
-53 small cases.
+287 cases (60 gofasta, 20 real BWA, 2 SAMv1, 205 synthetic); `make test` runs
+59 small cases.
 Gapped-reference, skip-insertions, and supplementary-combining gofasta cases
 are intentionally excluded for now.
 
@@ -52,11 +52,12 @@ description. `expected_primary.tsv` is for `--primary-only 1`;
 
 ### Synthetic (2)
 
-`synthetic/generate.py` generates 199 deterministic BAM + expected-MSA cases
+`synthetic/generate.py` generates 205 deterministic BAM + expected-MSA cases
 from edit scripts. It covers CIGAR `M/=/X/I/D/N/S/H/P`, boundary insertions and
 deletions, partial coverage, flags, multiple reads/references, reversed regions,
-and read lengths up to 10 kb. It also emits a 37-category coverage grid in
-full, local-inside, and local-span contexts; `check_coverage.py` enforces this. The expected alignment is constructed by the
+read lengths up to 10 kb, and visible `~`/`s` boundary/softclip characters.
+It also emits a 37-category coverage grid in full, local-inside, and local-span
+contexts; `check_coverage.py` enforces this. The expected alignment is constructed by the
 generator, not by bam2msa.
 
 Regenerate:

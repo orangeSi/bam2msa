@@ -20,7 +20,7 @@ REGION_END=43
 REGION="NC_045512.2_1bp_to_1680bp:${REGION_START}-${REGION_END}"
 
 # bam2msa is the implementation under test.
-"$BIN" ref.fa out.bwa.bam "$REGION" --display-read-boundary 0 --span-whole-region-read-only 0 \
+"$BIN" ref.fa out.bwa.bam "$REGION" --gap-char - --boundary-char - --softclip-char - --span-whole-region-read-only 0 \
   > "$TMP/bam2msa.out" 2> "$TMP/bam2msa.err"
 awk -F '\t' 'NR>1{print $5"\t"$1}' "$TMP/bam2msa.out" | sort > "$TMP/bam2msa.tsv"
 awk -F '\t' 'NR>1{print $5}' "$TMP/bam2msa.out" | sort -u > "$TMP/ids"

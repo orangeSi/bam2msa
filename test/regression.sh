@@ -94,11 +94,22 @@ fi
 [ ! -s "$TMP/o" ] || fail "header written before BAM/FASTA mismatch error"
 grep -q 'length' "$TMP/e" || fail "BAM/FASTA mismatch message"
 
+# 10c. Default boundary/softclip characters and metadata columns
+CHAR_BAM=positive/synthetic/cases/chars_combo_full/sample.bam
+CHAR_REF=positive/synthetic/ref.fa
+"$BIN" "$CHAR_REF" "$CHAR_BAM" chr1:1-200 > "$TMP/chars.out" 2> "$TMP/chars.err"
+grep -q 'read_start' "$TMP/chars.out" || fail "metadata header missing"
+awk -F '\t' '!/^#/ && NF >= 15 {
+  if (index($2, "~") || index($2, "s")) exit 1
+  if (!index($1, "~") || !index($1, "s") || !index($1, "-")) exit 1
+  if ($12 != 20 || $13 != 51 || $14 != 3 || $15 != 3) exit 1
+}' "$TMP/chars.out" || fail "default boundary/softclip/ref/metadata mismatch"
+
 # 11. CRAM input with a CRAM index
 if command -v samtools >/dev/null 2>&1; then
   cp ref.fa "$TMP/cram_ref.fa"
   if samtools view -C -T "$TMP/cram_ref.fa" out.bwa.bam > "$TMP/test.cram" 2> "$TMP/cram.err" && samtools index "$TMP/test.cram" 2>> "$TMP/cram.err"; then
-    "$BIN" "$TMP/cram_ref.fa" "$TMP/test.cram" "$REGION" --display-read-boundary 0 > "$TMP/cram.out" 2> "$TMP/cram.err2"
+    "$BIN" "$TMP/cram_ref.fa" "$TMP/test.cram" "$REGION" --gap-char - --boundary-char - --softclip-char - > "$TMP/cram.out" 2> "$TMP/cram.err2"
     [ "$(lines "$TMP/cram.out")" -ge 2 ] || fail "CRAM input produced no rows"
   fi
 fi

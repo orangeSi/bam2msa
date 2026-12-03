@@ -73,17 +73,19 @@ def build_read(ref_name, pos, ops, flag=0, name="r1"):
     return name, flag, ref_name, pos, "".join(cigar), "".join(q)
 
 
-def project(ref_name, pos, cigar, seq, region_start, region_end):
+def project(ref_name, pos, cigar, seq, region_start, region_end, gap_char="-", boundary_char="-", softclip_char="-"):
     ref = REFS[ref_name]
     ops = [(int(n), op) for n, op in re.findall(r"(\d+)([MIDNSHP=X])", cigar)]
     first = 0
     while first < len(ops) and ops[first][1] == "H":
         first += 1
     leading_soft = first if first < len(ops) and ops[first][1] == "S" else -1
+    head_soft = ops[first][0] if leading_soft >= 0 else 0
     last = len(ops) - 1
     while last >= 0 and ops[last][1] == "H":
         last -= 1
     trailing_soft = last if last >= 0 and ops[last][1] == "S" else -1
+    tail_soft = ops[last][0] if trailing_soft >= 0 else 0
 
     rp = pos - 1
     qp = 0
@@ -101,12 +103,12 @@ def project(ref_name, pos, cigar, seq, region_start, region_end):
             rp += n
             qp += n
         elif op in ("I", "S"):
-            full_ref.append("-" * n)
+            full_ref.append(gap_char * n)
             full_query.append(seq[qp:qp + n])
             qp += n
         elif op in ("D", "N"):
             full_ref.append(ref[rp:rp + n])
-            full_query.append("-" * n)
+            full_query.append(gap_char * n)
             rp += n
         elif op in ("H", "P"):
             pass
@@ -122,18 +124,26 @@ def project(ref_name, pos, cigar, seq, region_start, region_end):
     if pos > region_start:
         n = pos - region_start
         rcut.append(ref[region_start - 1:pos - 1])
-        qcut.append("-" * n)
+        if head_soft > 0:
+            soft = min(head_soft, n)
+            qcut.append(boundary_char * (n - soft) + softclip_char * soft)
+        else:
+            qcut.append(boundary_char * n)
     ri = pos - 1
     for i, ch in enumerate(full_ref):
         if region_start - 1 <= ri <= region_end - 1:
             rcut.append(ch)
             qcut.append(full_query[i])
-        if ch != "-":
+        if ch != gap_char:
             ri += 1
     if rp < region_end:
         n = region_end - rp
         rcut.append(ref[rp:region_end])
-        qcut.append("-" * n)
+        if tail_soft > 0:
+            soft = min(tail_soft, n)
+            qcut.append(softclip_char * soft + boundary_char * (n - soft))
+        else:
+            qcut.append(boundary_char * n)
     return "".join(rcut), "".join(qcut)
 
 
@@ -148,7 +158,7 @@ def write_expected(rows, tsv, fa):
             out.write(">" + qid + "\n" + q + "\n")
 
 
-def add_case(case_id, reads, region=(1, 200), primary_only=1, small=1, note=""):
+def add_case(case_id, reads, region=(1, 200), primary_only=1, small=1, note="", gap_char="-", boundary_char="-", softclip_char="-"):
     """reads: list of (ref_name, pos, ops, flag, name)."""
     d = CASES / case_id
     if d.exists():
@@ -185,14 +195,14 @@ def add_case(case_id, reads, region=(1, 200), primary_only=1, small=1, note=""):
             continue
         if primary_only >= 1 and (flag & 2304) > 0:
             continue
-        rr, qq = project(rn, pos, cigar, seq, rs, re_)
+        rr, qq = project(rn, pos, cigar, seq, rs, re_, gap_char, boundary_char, softclip_char)
         rows.append((name, qq, rr))
     write_expected(rows, d / "expected.tsv", d / "expected.fa")
     rel = lambda p: str(p.relative_to(REPO))
     with open(MANIFEST, "a") as out:
         out.write("\t".join([case_id, "synthetic", "synthetic", rel(d / "sample.bam"), rel(REF), region_s,
-                            str(primary_only), "0", "0", rel(d / "expected.tsv"), rel(d / "expected.fa"),
-                            str(small), note]) + "\n")
+                            str(primary_only), "0", gap_char, boundary_char, softclip_char, rel(d / "expected.tsv"), rel(d / "expected.fa"),
+                            str(small), note]).rstrip() + "\n")
 
 
 def main():
@@ -200,7 +210,7 @@ def main():
         shutil.rmtree(CASES)
     CASES.mkdir(parents=True)
     REF.write_text(">chr1\n" + REF1 + "\n>chr2\n" + REF2 + "\n>chrL\n" + REFL + "\n")
-    MANIFEST.write_text("id\tsource\tmode\tbam\tref\tregion\tprimary_only\tspan_whole\tdisplay\texpected_tsv\texpected_fa\tsmall\tnote\n")
+    MANIFEST.write_text("id\tsource\tmode\tbam\tref\tregion\tprimary_only\tspan_whole\tgap_char\tboundary_char\tsoftclip_char\texpected_tsv\texpected_fa\tsmall\tnote\n")
 
     one = lambda ops, pos=1, ref="chr1", flag=0: [(ref, pos, ops, flag, "r1")]
     add_case("exact_50M", one([("M", 50)]))
@@ -344,6 +354,18 @@ def main():
         add_case(cid, multi_reads(base), region=region, primary_only=1, small=0,
                  note=f"coverage grid: multi_read / {angle}")
         coverage.append(("multi_read", angle, cid))
+
+    # Visible character cases: boundary vs internal deletion vs soft clip.
+    char_specs = [
+        ("chars_boundary_deletion", [("M", 10), ("D", 2), ("M", 10)]),
+        ("chars_softclip", [("S", "GGGGG"), ("M", 50), ("S", "TTTTT")]),
+        ("chars_combo", [("S", "GGG"), ("M", 10), ("I", "AA"), ("M", 10), ("D", 2), ("M", 10), ("S", "TTT")]),
+    ]
+    for name, ops in char_specs:
+        for angle, region in [("full", (1, 200)), ("local_inside", (1, 150))]:
+            add_case(f"{name}_{angle}", one(ops, pos=20), region=region,
+                     gap_char="-", boundary_char="~", softclip_char="s", small=1,
+                     note=f"visible boundary/softclip chars: {name} / {angle}")
 
     with open(ROOT / "coverage.tsv", "w") as out:
         out.write("category\tangle\tcase_id\n")

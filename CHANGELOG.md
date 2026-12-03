@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
+Character-semantics and metadata release. This is a breaking CLI/output change.
+
+### Changed
+
+- Removed `--display-read-boundary`.
+- Added `--gap-char` (default `-`), `--boundary-char` (default `~`), and `--softclip-char` (default `s`); all must be single explicit characters.
+- `ref_msa` now contains only reference bases plus `gap-char` at insertion columns; it never contains `boundary-char` or `softclip-char`.
+- `query_msa` distinguishes internal deletion (`gap-char`), outside-read positions (`boundary-char`), and terminal soft clips (`softclip-char`).
+- `consensus` uses `boundary-char` for uncovered positions and the configured `softclip-char` for soft clips.
+- Added trailing output columns `read_start`, `read_end`, `softclip_left`, `softclip_right` (absolute reference coordinates and lengths).
+- Expansion of the positive suite to 287 cases: 60 gofasta v1.2.3, 20 real BWA, 2 SAMv1, and 205 synthetic cases, including visible boundary/softclip tests.
+- `make test` now runs 59 cases; `make positive` runs all 287.
+
+### Fixed
+
+- `-` is still rejected as the BAM positional argument, while `-` remains valid as a single-character flag value.
+
 ## [0.5.0] - 2026-12-02
 
 Expanded positive-dataset release. No CLI behavior changes beyond v0.4.0.
@@ -74,7 +93,7 @@ First tagged release of the stabilized Crystal pairwise CLI.
 - Added `make test` covering the demo, regression cases, and optional gofasta parity.
 - Added regression cases for H/P clipping, `SEQ=*`, `-` rejection, zero/reversed/out-of-range/empty regions, STDIN overlap filtering, multi-region STDIN rejection, timing output separation, alternate `.bai`, paths with spaces, missing indexes, BAM/FASTA length mismatch, CRAM input, and format 2 reference rows.
 - Added `test/gofasta_parity.sh` to compare pairwise output with gofasta `sam toPairAlign` after normalizing gofasta's `N` padding to `-`.
-- Added a vendored positive dataset (`test/positive/`) with 281 cases: 60 gofasta v1.2.3 cases (20 regions per dataset), 20 real BWA BAM cases, 2 SAMv1 canonical cases, and 199 synthetic BAM + expected-MSA cases.
+- Added a vendored positive dataset (`test/positive/`) with 94 cases: 4 gofasta v1.2.3 cases, 2 SAMv1 canonical cases, and 88 synthetic BAM + expected-MSA cases.
 - Added `make test` small positive subset and `make positive` full positive suite.
 - Added `test/positive/synthetic/generate.py`, an independent expected-MSA generator covering CIGAR H/P/S/I/D/N, boundaries, partial coverage, flags, multiple reads/references, reversed regions, and long reads. It includes a 37-category coverage grid in full, local-inside, and local-span contexts.
 - Verified gofasta v1.2.3 `sam toPairAlign` parity live, and vendored gofasta expected outputs for offline tests.
