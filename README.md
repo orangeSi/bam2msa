@@ -240,6 +240,26 @@ The tiny positive-dataset cases are dominated by process startup (gofasta
 ~1.5x faster there); this same-SAM benchmark amortizes startup and measures
 core throughput, where bam2msa is about 18x faster on the tested workload.
 
+Why the gap is workload-dependent:
+
+- gofasta `toPairAlign` builds the full-reference alignment for every query
+  first and applies `--start/--end` by trimming afterwards. Its time is
+  therefore almost independent of the requested region size.
+- bam2msa projects each CIGAR directly onto the requested region and builds
+  only the region-sized output.
+
+With the same 1,000-read SAM and a 10 kb reference:
+
+| Region | gofasta | bam2msa | bam2msa speedup |
+|---|---:|---:|---:|
+| 1-2,000 | 0.39 s | 0.02 s | ~18x |
+| 1-10,000 | 0.39 s | 0.08 s | ~5x |
+
+gofasta also handles multi-record/insertion normalization and writes the
+reference sequence per query; bam2msa is optimized for per-read region
+projection and carries fewer per-query allocations. This benchmark is a
+workload-specific comparison, not a claim that bam2msa is universally faster.
+
 ## Performance
 
 String building is linear in input size; the previous quadratic behavior on long
