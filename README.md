@@ -275,6 +275,27 @@ reference sequence per query; bam2msa is optimized for per-read region
 projection and carries fewer per-query allocations. This benchmark is a
 workload-specific comparison, not a claim that bam2msa is universally faster.
 
+### CRISPResso2 smallGenome BAM (500 reads)
+
+`Both.Cas9.fastq.smallGenome.bam` contains 500 reads over `chr9`/`chr11`.
+gofasta reads a BAM-derived SAM; bam2msa reads the BAM. Both write to
+`/dev/null`; times are the minimum of 5 runs after warm-up. The four regions
+are full chr9/chr11 and the HEK3/FANCF amplicons.
+
+| Region | gofasta (SAM path) | bam2msa (BAM path) | bam2msa speedup |
+|---|---:|---:|---:|
+| chr9:1-2160 | 0.2007 s | 0.0102 s | 19.7x |
+| chr9:962-1198 | 0.2007 s | 0.0054 s | 37.0x |
+| chr11:1-2300 | 0.2014 s | 0.0104 s | 19.3x |
+| chr11:1024-1274 | 0.2001 s | 0.0055 s | 36.2x |
+| **Total** | **0.8029 s** | **0.0316 s** | **25.4x** |
+
+Both tools also read the identical SAM through stdin (same-SAM core path):
+total 0.8012 s for gofasta vs 0.0222 s for bam2msa, about 36x faster. Gofasta's
+time is essentially independent of the selected region because it builds the
+full-reference alignment first and trims afterwards; bam2msa projects only the
+requested region.
+
 ## Performance
 
 String building is linear in input size; the previous quadratic behavior on long
