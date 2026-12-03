@@ -31,8 +31,8 @@ pairwise-parity fixture match bam2msa's primary-only semantics. The
 `aln_twosq` input was filtered to the `ref` reference for the same reason.
 Each gofasta dataset is exercised over 20 regions (full reference plus local
 windows), matching gofasta's `--start/--end` support. The full positive suite is
-291 cases (60 gofasta, 20 real BWA, 2 SAMv1, 4 CRISPResso2, 205 synthetic);
-`make test` runs 61 small cases.
+292 cases (60 gofasta, 20 real BWA, 2 SAMv1, 5 CRISPResso2, 205 synthetic);
+`make test` runs 62 small cases.
 Gapped-reference, skip-insertions, and supplementary-combining gofasta cases
 are intentionally excluded for now.
 
@@ -47,8 +47,8 @@ insertions, soft clips, and reverse-strand reads.
 
 `public/crispresso2/` contains `Both.Cas9.fastq.smallGenome.bam` (500 reads,
 Bowtie2, `chr9` 2,160 bp / `chr11` 2,300 bp), its index and `smallGenome.fa`.
-Expected pairalign MSAs are generated with gofasta v1.2.3 for four regions:
-full chr9/chr11 and the HEK3/FANCF amplicons. This is a real-BAM
+Expected pairalign MSAs are generated with gofasta v1.2.3 for five regions:
+full chr9/chr11, the HEK3/FANCF amplicons, and a 40 bp chr9 short region. This is a real-BAM
 region/pairwise test; it does not test CRISPResso2 allele-table alignment
 compatibility.
 

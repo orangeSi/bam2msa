@@ -1,11 +1,20 @@
 # bam2msa
 
-**Current version: v0.6.0 (2026-12-03)**
+**Current version: v0.6.1 (2026-12-03)**
 
 Convert an alignment BAM/CRAM file to pairwise read-vs-reference alignments
 (MSA-style rows) in a selected reference region. This release is the stabilized
 Crystal pairwise CLI: correctness fixes, linear-time alignment construction, and
 a vendored positive dataset with expected pairwise MSAs.
+
+## What changed in v0.6.1
+
+- Added a CRISPResso2 40 bp short-region positive case (`chr9:1000-1039`);
+  the positive suite is now 292 cases, 62 in the small subset.
+- Buffered stdout instead of flushing on every newline; this keeps output
+  unchanged while reducing write overhead on output-heavy runs.
+- Added the real BWA demo-BAM fixture and the same-SAM core throughput
+  benchmark.
 
 ## What changed in v0.6.0
 
@@ -21,9 +30,9 @@ a vendored positive dataset with expected pairwise MSAs.
   `softclip-char` for soft clips.
 - Added trailing metadata columns to formats 1 and 2:
   `read_start`, `read_end`, `softclip_left`, `softclip_right`.
-- Expanded the positive suite to 291 cases, including visible-character tests
+- Expanded the positive suite to 287 cases, including visible-character tests
   for boundary, internal deletion, and soft clip combinations.
-- `make test` runs 61 cases; `make positive` runs all 291.
+- `make test` runs 59 cases; `make positive` runs all 287.
 
 ## What changed in v0.5.0
 
@@ -39,7 +48,7 @@ a vendored positive dataset with expected pairwise MSAs.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
-## Scope of v0.6.0
+## Scope of v0.6.1
 
 This version implements **pairwise read-vs-reference alignment**. Global
 multiple-sequence alignment, WebAssembly/Web UI, the Rust rewrite, and allele
@@ -53,8 +62,8 @@ must be writable.
 
 ```bash
 make build                              # builds bin/bam2msa
-make test                               # specs + demo + regression + 61-case positive subset
-make positive                           # full 291-case positive dataset
+make test                               # specs + demo + regression + 62-case positive subset
+make positive                           # full 292-case positive dataset
 make test GOFASTA=/path/to/gofasta      # also runs live gofasta v1.2.3 parity
 make bench                              # single-read benchmarks
 make core-bench GOFASTA=/path/to/gofasta # fair same-SAM core throughput benchmark
@@ -165,7 +174,7 @@ positive row must provide both `expected.tsv` and `expected.fa`.
 - 60 vendored gofasta v1.2.3 cases: 20 reference regions each for `aln_pairwise`, `aln_equals`, and `aln_twosq_pairwise` (`public/gofasta/`)
 - 20 real BWA demo-BAM cases across full/local reference regions (`public/real_bwa/`)
 - 2 SAMv1 canonical cases (`public/sam_spec/`)
-- 4 CRISPResso2 smallGenome BAM cases (full chr9/chr11 + HEK3/FANCF amplicons, `public/crispresso2/`)
+- 5 CRISPResso2 smallGenome BAM cases (full chr9/chr11, HEK3/FANCF amplicons, and a 40 bp chr9 short region, `public/crispresso2/`)
 - 205 independent synthetic BAM + expected-MSA cases (`synthetic/`), including a 37-category × full/local_inside/local_span coverage grid and visible boundary/softclip character tests
 
 The full suite covers full-reference and local regions, CIGAR
@@ -175,8 +184,8 @@ The synthetic coverage grid has 37 categories in full, local-inside, and
 local-span contexts.
 
 ```bash
-make test       # 61-case small subset
-make positive   # all 291 cases
+make test       # 62-case small subset
+make positive   # all 292 cases
 ```
 
 See [test/positive/README.md](test/positive/README.md) for provenance,
@@ -187,7 +196,7 @@ attribution, and excluded cases.
 For every positive row, bam2msa is run with the parameters recorded in
 `test/positive/manifest.tsv`; its output is normalized to
 `query_id / Aligned_Sequence / Reference_Sequence` and compared with the
-vendor-generated expected MSA. The full result is 291/291 matches.
+vendor-generated expected MSA. The full result is 292/292 matches.
 
 bam2msa command template:
 
@@ -203,19 +212,19 @@ bin/bam2msa <ref> <bam> <region> \
 | gofasta v1.2.3 | 60 (6) | `primary=1`, `span=0`, `gap=-`, `boundary=-`, `softclip=-`; 20 regions × 3 datasets | `gofasta sam toPairAlign -s ... -r ... --start S --end E -o stdout`; `N`→`-`; `parse_gofasta.py` | Format 1 TSV (15 columns, including metadata), normalized to query/ref columns | `expected.tsv` + `expected.fa` | 60/60 |
 | real BWA demo BAM | 20 (3) | `primary=1`, `span=0`, `gap=-`, `boundary=-`, `softclip=-`; 20 regions | gofasta v1.2.3 `sam toPairAlign`; `parse_gofasta.py` | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 20/20 |
 | SAMv1 canonical | 2 (2) | `primary=1` and `primary=0`; `gap=-`, `boundary=-`, `softclip=-`; `ref:1-45` | `python3 test/positive/public/sam_spec/build.py` | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 2/2 |
-| CRISPResso2 smallGenome BAM | 4 (2) | `primary=1`, `span=0`, `gap=-`, `boundary=-`, `softclip=-`; full chr9/chr11 + HEK3/FANCF amplicons | BAM→SAM; gofasta v1.2.3 `sam toPairAlign --start/--end`; `parse_gofasta.py` | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 4/4 |
+| CRISPResso2 smallGenome BAM | 5 (3) | `primary=1`, `span=0`, `gap=-`, `boundary=-`, `softclip=-`; full chr9/chr11, HEK3/FANCF amplicons, and 40 bp chr9 short region | BAM→SAM; gofasta v1.2.3 `sam toPairAlign --start/--end`; `parse_gofasta.py` | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 5/5 |
 | synthetic base | 88 (42) | `primary=1` (86 cases), `primary=0` (2); `gap=-`, `boundary=-`, `softclip=-` | `python3 test/positive/synthetic/generate.py` (generates SAM/BAM/expected from edit scripts) | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 88/88 |
 | synthetic grid | 111 (0) | `primary=1` (105), `primary=0` (6); `gap=-`, `boundary=-`, `softclip=-`; 37 categories × full/local_inside/local_span | `python3 test/positive/synthetic/generate.py` | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 111/111 |
 | synthetic visible chars | 6 (6) | `primary=1`; `gap=-`, `boundary=~`, `softclip=s` | `python3 test/positive/synthetic/generate.py` | Format 1 TSV with `~`/`s`/`-`; ref has no `~`/`s` | `expected.tsv` + `expected.fa` with `~`/`s` | 6/6 |
-| **Total** | **291 (61)** | per-row in `test/positive/manifest.tsv` | — | — | — | **291/291** |
+| **Total** | **292 (62)** | per-row in `test/positive/manifest.tsv` | — | — | — | **292/292** |
 
-`make test` runs the 61-case small subset; `make positive` runs all 291 cases.
+`make test` runs the 62-case small subset; `make positive` runs all 292 cases.
 The gofasta live parity check also passes:
 
 ```text
-ok, positive tests passed: 61 cases (small_only=1)
+ok, positive tests passed: 62 cases (small_only=1)
 ok, gofasta toPairAlign parity passed!
-ok, positive tests passed: 291 cases (small_only=0)
+ok, positive tests passed: 292 cases (small_only=0)
 ```
 
 ### gofasta positive-case startup timing
@@ -322,12 +331,12 @@ output) completes in about 0.5 s.
 - Left/right boundary insertions follow existing pairwise cut semantics; no
   global insertion-column normalization yet.
 - Global MSA, WASM/Web, Rust rewrite, and unique allele frequency tables are out
-  of scope for v0.6.0.
+  of scope for v0.6.1.
 
 ## WebAssembly
 
 The existing WASM build script is `src/cr.to.wasm.sh`. It is legacy and is not
-part of the v0.6.0 test/release matrix:
+part of the v0.6.1 test/release matrix:
 
 ```bash
 samtools view data/out.bwa.bam \
@@ -336,6 +345,6 @@ samtools view data/out.bwa.bam \
 
 ## Release
 
-- Tag: `v0.6.0`
+- Tag: `v0.6.1`
 - Branch: `fix/crystal-cli-correctness-perf`
 - See [CHANGELOG.md](CHANGELOG.md).
