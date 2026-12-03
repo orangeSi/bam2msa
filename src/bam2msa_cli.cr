@@ -3,6 +3,7 @@ require "admiral"
 require "./readfasta"
 require "./region"
 require "./cigar"
+require "./global_msa"
 
 MISMATCH_COLOR = :red
 INDEL_COLOR    = :blue
@@ -41,6 +42,9 @@ class Bam2Msa < Admiral::Command
   define_flag output_format : Int32,
     default: 1_i32,
     description: "1 -> query_msa,ref_msa,consensus_msa,ref_cut_region,query_id,r1_or_r2,read_strand,FLAG_in_Bam,POS_in_Bam,MAPQ,CIGAR; 2 -> seq_type,id,alignment,consensus,r1_or_r2,read_strand,FLAG_in_Bam,POS_in_Bam,MAPQ,CIGAR"
+  define_flag msa : Bool,
+    default: false,
+    description: "emit one aligned FASTA MSA per region instead of pairwise TSV"
   define_help description: "convert bam to msa format for alignment file"
   define_version "0.6.1"
 
@@ -93,7 +97,8 @@ class Bam2Msa < Admiral::Command
         boundary_char,
         softclip_char,
         flags.colorize_snp_indel,
-        flags.output_format
+        flags.output_format,
+        flags.msa
       )
     end
     if flags.measure_run_time >= 1
@@ -157,8 +162,26 @@ class Bam2Msa < Admiral::Command
     char
   end
 
-  private def convert_bam2msa(bam : String, ref : Hash(String, String), ref_path : String, primary_only : Int32, region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32)
+  private def convert_bam2msa(
+    bam : String,
+    ref : Hash(String, String),
+    ref_path : String,
+    primary_only : Int32,
+    region : Region,
+    span_whole_region_read_only : Int32,
+    gap_char : Char,
+    boundary_char : Char,
+    softclip_char : Char,
+    colorize_snp_indel : Int32,
+    output_format : Int32,
+    msa_mode : Bool
+  )
     first_row = true
+    reference = ref[region.ref]?
+    raise "error: ref id #{region.ref} is missing from reference" if reference.nil?
+    region_reference = reference.byte_slice(region.start - 1, region.length)
+    msa_builder = msa_mode ? GlobalMsa::Builder.new(region_reference, gap_char) : nil
+
     if bam != "STDIN"
       raise "error: cann't find samtools in $PATH" unless Process.find_executable("samtools")
 
@@ -173,9 +196,60 @@ class Bam2Msa < Admiral::Command
       end
       args << bam << region.to_s
 
-      print_header(colorize_snp_indel, output_format)
+      print_header(colorize_snp_indel, output_format) unless msa_mode
       Process.run("samtools", args, output: Process::Redirect::Pipe, error: Process::Redirect::Inherit) do |proc|
         while line = proc.output.gets
+          if builder = msa_builder
+            collect_msa_line(
+              builder,
+              line,
+              primary_only,
+              ref,
+              region,
+              span_whole_region_read_only,
+              gap_char,
+              boundary_char,
+              softclip_char,
+              colorize_snp_indel
+            )
+          else
+            first_row = process_oneline_of_bam(
+              line,
+              primary_only,
+              ref,
+              region,
+              span_whole_region_read_only,
+              gap_char,
+              boundary_char,
+              softclip_char,
+              colorize_snp_indel,
+              output_format,
+              first_row
+            )
+          end
+        end
+      end
+      unless $?.success?
+        raise "error: samtools view failed for #{bam} #{region}"
+      end
+    else
+      print_header(colorize_snp_indel, output_format) unless msa_mode
+      STDIN.each_line do |line|
+        next if line.starts_with?("@")
+        if builder = msa_builder
+          collect_msa_line(
+            builder,
+            line,
+            primary_only,
+            ref,
+            region,
+            span_whole_region_read_only,
+            gap_char,
+            boundary_char,
+            softclip_char,
+            colorize_snp_indel
+          )
+        else
           first_row = process_oneline_of_bam(
             line,
             primary_only,
@@ -191,28 +265,38 @@ class Bam2Msa < Admiral::Command
           )
         end
       end
-      unless $?.success?
-        raise "error: samtools view failed for #{bam} #{region}"
-      end
-    else
-      print_header(colorize_snp_indel, output_format)
-      STDIN.each_line do |line|
-        next if line.starts_with?("@")
-        first_row = process_oneline_of_bam(
-          line,
-          primary_only,
-          ref,
-          region,
-          span_whole_region_read_only,
-          gap_char,
-          boundary_char,
-          softclip_char,
-          colorize_snp_indel,
-          output_format,
-          first_row
-        )
-      end
     end
+
+    if builder = msa_builder
+      builder.to_fasta(region.to_s, STDOUT)
+    end
+  end
+
+  private def collect_msa_line(
+    builder : GlobalMsa::Builder,
+    line : String,
+    primary_only : Int32,
+    ref : Hash(String, String),
+    region : Region,
+    span_whole_region_read_only : Int32,
+    gap_char : Char,
+    boundary_char : Char,
+    softclip_char : Char,
+    colorize_snp_indel : Int32
+  ) : Nil
+    msa = bam2msa_oneline(
+      line,
+      primary_only,
+      ref,
+      region,
+      span_whole_region_read_only,
+      gap_char,
+      boundary_char,
+      softclip_char,
+      colorize_snp_indel
+    )
+    return if msa.nil?
+    builder.add(msa.query, msa.ref_msa, msa.query_msa, boundary_char, softclip_char)
   end
 
   private def find_index(bam : String) : String?

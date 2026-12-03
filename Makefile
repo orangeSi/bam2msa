@@ -4,7 +4,7 @@ CRYSTAL_CACHE_DIR ?= /tmp/bam2msa-crystal-cache
 BIN ?= bin/bam2msa
 GOFASTA ?=
 
-.PHONY: build spec test positive release-check bench core-bench clean
+.PHONY: build spec test msa-test positive release-check bench core-bench clean
 
 build:
 	mkdir -p $(dir $(BIN)) $(CRYSTAL_CACHE_DIR)
@@ -18,11 +18,15 @@ test: build spec
 	BAM2MSA=$(abspath $(BIN)) sh test/regression.sh
 	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) POSITIVE_SMALL=1 sh test/positive/run.sh
+	BAM2MSA=$(abspath $(BIN)) sh test/msa.sh
 	@if [ -n "$(GOFASTA)" ] || command -v gofasta >/dev/null 2>&1; then \
 		GOFASTA="$${GOFASTA:-$$(command -v gofasta)}" BAM2MSA=$(abspath $(BIN)) sh test/gofasta_parity.sh; \
 	else \
 		echo "SKIP: live gofasta parity not requested; vendored gofasta expected outputs are used by test/positive"; \
 	fi
+
+msa-test: build
+	BAM2MSA=$(abspath $(BIN)) sh test/msa.sh
 
 positive: build
 	python3 test/positive/check_coverage.py
