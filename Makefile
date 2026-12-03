@@ -4,7 +4,7 @@ CRYSTAL_CACHE_DIR ?= /tmp/bam2msa-crystal-cache
 BIN ?= bin/bam2msa
 GOFASTA ?=
 
-.PHONY: build spec test positive bench clean
+.PHONY: build spec test positive bench core-bench clean
 
 build:
 	mkdir -p $(dir $(BIN)) $(CRYSTAL_CACHE_DIR)
@@ -30,6 +30,9 @@ positive: build
 
 bench: build
 	BAM2MSA=$(abspath $(BIN)) sh test/bench.sh
+
+core-bench: build
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$${GOFASTA:-gofasta}" python3 test/bench_core.py
 
 clean:
 	rm -rf bin

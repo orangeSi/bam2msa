@@ -57,6 +57,13 @@ make test                               # specs + demo + regression + 59-case po
 make positive                           # full 287-case positive dataset
 make test GOFASTA=/path/to/gofasta      # also runs live gofasta v1.2.3 parity
 make bench                              # single-read benchmarks
+make core-bench GOFASTA=/path/to/gofasta # fair same-SAM core throughput benchmark
+```
+
+If the default `crystal` is not the supported 1.13.x toolchain, pass it explicitly:
+
+```bash
+make build CRYSTAL=/path/to/crystal-1.13.3/bin/crystal
 ```
 
 If the default Crystal cache is read-only:
@@ -208,6 +215,30 @@ ok, positive tests passed: 59 cases (small_only=1)
 ok, gofasta toPairAlign parity passed!
 ok, positive tests passed: 287 cases (small_only=0)
 ```
+
+## Core benchmark (same SAM via stdin)
+
+This benchmark isolates the alignment/formatting core: both tools consume the
+exact same SAM through stdin, write output to `/dev/null`, and use a 10 kb
+reference with a 2 kb region and mixed `M/I/D/S` CIGARs. Times are the minimum
+of 3 runs after warm-up. Run it with:
+
+```bash
+make core-bench CRYSTAL=/path/to/crystal GOFASTA=/path/to/gofasta
+# or
+GOFASTA=/path/to/gofasta BAM2MSA=bin/bam2msa python3 test/bench_core.py --reps 3
+```
+
+| Reads | gofasta | bam2msa | bam2msa speedup |
+|---:|---:|---:|---:|
+| 1,000 | 0.3919 s | 0.0221 s | 17.7x |
+| 5,000 | 1.9244 s | 0.1042 s | 18.5x |
+| 10,000 | 3.8551 s | 0.2078 s | 18.6x |
+| 20,000 | 7.7215 s | 0.4122 s | 18.7x |
+
+The tiny positive-dataset cases are dominated by process startup (gofasta
+~1.5x faster there); this same-SAM benchmark amortizes startup and measures
+core throughput, where bam2msa is about 18x faster on the tested workload.
 
 ## Performance
 
