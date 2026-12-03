@@ -174,6 +174,41 @@ make positive   # all 287 cases
 See [test/positive/README.md](test/positive/README.md) for provenance,
 attribution, and excluded cases.
 
+## Positive dataset test results
+
+For every positive row, bam2msa is run with the parameters recorded in
+`test/positive/manifest.tsv`; its output is normalized to
+`query_id / Aligned_Sequence / Reference_Sequence` and compared with the
+vendor-generated expected MSA. The full result is 287/287 matches.
+
+bam2msa command template:
+
+```bash
+bin/bam2msa <ref> <bam> <region> \
+  --primary-only <0-or-1> \
+  --span-whole-region-read-only 0 \
+  --gap-char <char> --boundary-char <char> --softclip-char <char>
+```
+
+| Source | Cases (small) | bam2msa parameters | Positive MSA generation | bam2msa output | Positive output | Match |
+|---|---:|---|---|---|---|---|
+| gofasta v1.2.3 | 60 (6) | `primary=1`, `span=0`, `gap=-`, `boundary=-`, `softclip=-`; 20 regions × 3 datasets | `gofasta sam toPairAlign -s ... -r ... --start S --end E -o stdout`; `N`→`-`; `parse_gofasta.py` | Format 1 TSV (15 columns, including metadata), normalized to query/ref columns | `expected.tsv` + `expected.fa` | 60/60 |
+| real BWA demo BAM | 20 (3) | `primary=1`, `span=0`, `gap=-`, `boundary=-`, `softclip=-`; 20 regions | gofasta v1.2.3 `sam toPairAlign`; `parse_gofasta.py` | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 20/20 |
+| SAMv1 canonical | 2 (2) | `primary=1` and `primary=0`; `gap=-`, `boundary=-`, `softclip=-`; `ref:1-45` | `python3 test/positive/public/sam_spec/build.py` | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 2/2 |
+| synthetic base | 88 (42) | `primary=1` (86 cases), `primary=0` (2); `gap=-`, `boundary=-`, `softclip=-` | `python3 test/positive/synthetic/generate.py` (generates SAM/BAM/expected from edit scripts) | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 88/88 |
+| synthetic grid | 111 (0) | `primary=1` (105), `primary=0` (6); `gap=-`, `boundary=-`, `softclip=-`; 37 categories × full/local_inside/local_span | `python3 test/positive/synthetic/generate.py` | Format 1 TSV, normalized to query/ref | `expected.tsv` + `expected.fa` | 111/111 |
+| synthetic visible chars | 6 (6) | `primary=1`; `gap=-`, `boundary=~`, `softclip=s` | `python3 test/positive/synthetic/generate.py` | Format 1 TSV with `~`/`s`/`-`; ref has no `~`/`s` | `expected.tsv` + `expected.fa` with `~`/`s` | 6/6 |
+| **Total** | **287 (59)** | per-row in `test/positive/manifest.tsv` | — | — | — | **287/287** |
+
+`make test` runs the 59-case small subset; `make positive` runs all 287 cases.
+The gofasta live parity check also passes:
+
+```text
+ok, positive tests passed: 59 cases (small_only=1)
+ok, gofasta toPairAlign parity passed!
+ok, positive tests passed: 287 cases (small_only=0)
+```
+
 ## Performance
 
 String building is linear in input size; the previous quadratic behavior on long
