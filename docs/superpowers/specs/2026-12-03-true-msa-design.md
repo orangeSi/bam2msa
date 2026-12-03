@@ -167,10 +167,12 @@ For each requested region:
 3. Convert `ref_msa` and `query_msa` into an internal row model:
    - Walk both strings together.
    - A non-gap character in `ref_msa` consumes one reference base.
-   - A gap character in `ref_msa` consumes one insertion character from
-     `query_msa` at the current reference boundary.
-   - Boundary and soft-clip characters in `query_msa` become `gap-char`.
-4. Record insertion strings by slot index.
+   - A gap character in `ref_msa` marks one insertion column at the current
+     reference boundary.
+   - The corresponding `query_msa` character is appended to that slot's
+     insertion string only when it is a base character. Boundary, soft-clip,
+     and gap characters do not contribute to insertion-slot width.
+4. Record non-empty insertion strings by slot index.
 5. After all reads for the region are buffered:
    - Compute each slot width as the maximum insertion length.
    - Build the reference row with gaps in non-empty insertion slots.
@@ -274,8 +276,8 @@ Add a `make msa-test` target. It must not replace the existing pairwise
 
 - Existing pairwise output and `make positive` must remain unchanged.
 - Existing `make test` must continue to pass.
-- The release-check path must eventually include `make msa-test` once the
-  global MSA fixtures are stable.
+- `make msa-test` must be added to `make release-check` before tagging any
+  release that includes global MSA mode.
 
 ## Acceptance criteria
 
