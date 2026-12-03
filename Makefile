@@ -4,7 +4,7 @@ CRYSTAL_CACHE_DIR ?= /tmp/bam2msa-crystal-cache
 BIN ?= bin/bam2msa
 GOFASTA ?=
 
-.PHONY: build spec test positive bench core-bench clean
+.PHONY: build spec test positive release-check bench core-bench clean
 
 build:
 	mkdir -p $(dir $(BIN)) $(CRYSTAL_CACHE_DIR)
@@ -27,6 +27,9 @@ test: build spec
 positive: build
 	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) sh test/positive/run.sh
+
+release-check: positive
+	BAM2MSA=$(abspath $(BIN)) python3 test/bench_positive.py --reps 3
 
 bench: build
 	BAM2MSA=$(abspath $(BIN)) sh test/bench.sh

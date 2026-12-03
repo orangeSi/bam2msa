@@ -67,6 +67,7 @@ make positive                           # full 292-case positive dataset
 make test GOFASTA=/path/to/gofasta      # also runs live gofasta v1.2.3 parity
 make bench                              # single-read benchmarks
 make core-bench GOFASTA=/path/to/gofasta # fair same-SAM core throughput benchmark
+make release-check                      # all positive cases: accuracy + per-case timing
 ```
 
 If the default `crystal` is not the supported 1.13.x toolchain, pass it explicitly:
@@ -344,6 +345,15 @@ samtools view data/out.bwa.bam \
 ```
 
 ## Release
+
+Before creating a release tag, run:
+
+```bash
+make release-check
+```
+
+This runs all 292 positive cases against their expected MSAs and then measures
+each case with the release binary. Do not tag a release if this check fails.
 
 - Tag: `v0.6.1`
 - Branch: `fix/crystal-cli-correctness-perf`
