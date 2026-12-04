@@ -4,15 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-04
 
 ### Added
 
 - Added `--msa` for deterministic reference-anchored global MSA output, including point mutations, deletions, and fixed insertion slots.
+- Added `GlobalMsa::Builder` with reference-first aligned FASTA, 80-column wrapping, maximum-width insertion slots, and boundary/softclip-to-gap conversion.
+- Added unit and CLI coverage for terminal insertions, multi-region BAM output, and CRISPResso2 MSA output.
 
 ### Tests
 
-- Added `make release-check` to run all positive-case accuracy checks and per-case timing before tagging.
+- `make release-check` now runs the Crystal specs, MSA tests, all 292 positive cases, and per-case timing before tagging.
 
 ## [0.6.1] - 2026-12-03
 

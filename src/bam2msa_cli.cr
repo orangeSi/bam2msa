@@ -46,7 +46,7 @@ class Bam2Msa < Admiral::Command
     default: false,
     description: "emit one aligned FASTA MSA per region instead of pairwise TSV"
   define_help description: "convert bam to msa format for alignment file"
-  define_version "0.6.1"
+  define_version "0.7.0"
 
   def run
     STDOUT.flush_on_newline = false
@@ -174,7 +174,7 @@ class Bam2Msa < Admiral::Command
     softclip_char : Char,
     colorize_snp_indel : Int32,
     output_format : Int32,
-    msa_mode : Bool
+    msa_mode : Bool,
   )
     first_row = true
     msa_builder = if msa_mode
@@ -259,7 +259,7 @@ class Bam2Msa < Admiral::Command
     softclip_char : Char,
     colorize_snp_indel : Int32,
     output_format : Int32,
-    first_row : Bool
+    first_row : Bool,
   ) : Bool
     if builder = msa_builder
       collect_msa_line(
@@ -300,7 +300,7 @@ class Bam2Msa < Admiral::Command
     span_whole_region_read_only : Int32,
     gap_char : Char,
     boundary_char : Char,
-    softclip_char : Char
+    softclip_char : Char,
   ) : Nil
     msa = bam2msa_oneline(
       line,

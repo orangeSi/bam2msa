@@ -1,12 +1,24 @@
 # bam2msa
 
-**Current version: v0.6.1 (2026-12-03)**
+**Current version: v0.7.0 (2026-12-04)**
 
 Convert an alignment BAM/CRAM file to pairwise read-vs-reference alignments
 (MSA-style rows) in a selected reference region, or emit a deterministic
-reference-anchored global MSA with `--msa`. The released CLI is the stabilized
-Crystal pairwise implementation: correctness fixes, linear-time alignment
-construction, and a vendored positive dataset with expected pairwise MSAs.
+reference-anchored global MSA with `--msa`. This release includes the
+stabilized Crystal pairwise implementation plus deterministic global MSA
+output, with correctness fixes, linear-time alignment construction, and a
+vendored positive dataset with expected pairwise MSAs.
+
+## What changed in v0.7.0
+
+- Added `--msa` for deterministic reference-anchored global MSA output.
+- Added fixed insertion slots per reference boundary, maximum-width padding,
+  boundary/softclip-to-gap conversion, reference-first aligned FASTA, and
+  80-column wrapping.
+- Added `GlobalMsa::Builder` and unit/CLI tests, including terminal insertions,
+  multi-region BAM, and CRISPResso2 smoke coverage.
+- `make release-check` now gates specs, MSA tests, all 292 positive cases, and
+  per-case timing before a release tag.
 
 ## What changed in v0.6.1
 
@@ -49,11 +61,10 @@ construction, and a vendored positive dataset with expected pairwise MSAs.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
-## Scope of the unreleased `--msa` work
+## Scope of v0.7.0
 
-The released CLI implements **pairwise read-vs-reference alignment** by default.
-The unreleased `--msa` work on `feature/true-msa` adds deterministic
-reference-anchored **global MSA output**.
+The CLI implements **pairwise read-vs-reference alignment** by default and
+deterministic reference-anchored **global MSA output** via `--msa`.
 WebAssembly/Web UI, the Rust rewrite, allele frequency tables, and MSA
 consensus/concatenation are deferred to later work.
 
@@ -71,7 +82,7 @@ make msa-test                           # global MSA CLI tests
 make test GOFASTA=/path/to/gofasta      # also runs live gofasta v1.2.3 parity
 make bench                              # single-read benchmarks
 make core-bench GOFASTA=/path/to/gofasta # fair same-SAM core throughput benchmark
-make release-check                      # MSA tests + all positive cases: accuracy + per-case timing
+make release-check                      # specs + MSA tests + all positive cases: accuracy + timing
 ```
 
 If the default `crystal` is not the supported 1.13.x toolchain, pass it explicitly:
@@ -372,6 +383,6 @@ This runs the Crystal specs, `make msa-test`, and all 292 positive cases against
 their expected MSAs, then measures each case with the release binary. Do not tag
 a release if this check fails.
 
-- Tag: `v0.6.1`
-- Branch: `fix/crystal-cli-correctness-perf`
+- Tag: `v0.7.0`
+- Branch: `feature/true-msa`
 - See [CHANGELOG.md](CHANGELOG.md).
