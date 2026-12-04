@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Added `--msa` for deterministic reference-anchored global MSA output, including point mutations, deletions, and fixed insertion slots.
+
 ### Tests
 
 - Added `make release-check` to run all positive-case accuracy checks and per-case timing before tagging.

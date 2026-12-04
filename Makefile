@@ -32,7 +32,7 @@ positive: build
 	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) sh test/positive/run.sh
 
-release-check: positive
+release-check: positive msa-test
 	BAM2MSA=$(abspath $(BIN)) python3 test/bench_positive.py --reps 3
 
 bench: build

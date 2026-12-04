@@ -62,12 +62,13 @@ must be writable.
 
 ```bash
 make build                              # builds bin/bam2msa
-make test                               # specs + demo + regression + 62-case positive subset
+make test                               # specs + demo + regression + MSA + 62-case positive subset
 make positive                           # full 292-case positive dataset
+make msa-test                           # global MSA CLI tests
 make test GOFASTA=/path/to/gofasta      # also runs live gofasta v1.2.3 parity
 make bench                              # single-read benchmarks
 make core-bench GOFASTA=/path/to/gofasta # fair same-SAM core throughput benchmark
-make release-check                      # all positive cases: accuracy + per-case timing
+make release-check                      # MSA tests + all positive cases: accuracy + per-case timing
 ```
 
 If the default `crystal` is not the supported 1.13.x toolchain, pass it explicitly:
@@ -111,6 +112,12 @@ $ ../bin/bam2msa ref.fa out.bwa.bam NC_045512.2_1bp_to_1680bp:15-43 \
     --colorize-snp-indel 1 --output-format 2 | cut -f 1-7 | column -ts $'\t' | less -RS
 ```
 
+Global MSA output (one aligned FASTA block per region, reference first):
+
+```bash
+bam2msa ref.fa sample.bam chr1:1000-1039 --msa
+```
+
 ![bam2msa demo image](./test/bam2msa_demo3.png)
 
 ## Options
@@ -125,6 +132,7 @@ Flags:
   --boundary-char (default: ~)
   --softclip-char (default: s)
   --measure-run-time (default: 0)
+  --msa
   --primary-only (default: 1)
   --span-whole-region-read-only (default: 0)
   --output-format (default: 1)
@@ -160,6 +168,9 @@ Arguments:
   `softclip_right`.
 - For a pure MSA-safe output, use:
   `--gap-char - --boundary-char - --softclip-char -`.
+- --msa emits one aligned FASTA block per region. The reference row is first,
+  insertion slots are padded to the maximum length at each reference boundary,
+  and boundary/softclip characters are converted to gap-char.
 
 ## Pairwise correctness
 
@@ -352,8 +363,9 @@ Before creating a release tag, run:
 make release-check
 ```
 
-This runs all 292 positive cases against their expected MSAs and then measures
-each case with the release binary. Do not tag a release if this check fails.
+This runs `make msa-test` and all 292 positive cases against their expected
+MSAs, then measures each case with the release binary. Do not tag a release if
+this check fails.
 
 - Tag: `v0.6.1`
 - Branch: `fix/crystal-cli-correctness-perf`
