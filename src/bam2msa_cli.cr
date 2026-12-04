@@ -199,59 +199,9 @@ class Bam2Msa < Admiral::Command
       print_header(colorize_snp_indel, output_format) unless msa_mode
       Process.run("samtools", args, output: Process::Redirect::Pipe, error: Process::Redirect::Inherit) do |proc|
         while line = proc.output.gets
-          if builder = msa_builder
-            collect_msa_line(
-              builder,
-              line,
-              primary_only,
-              ref,
-              region,
-              span_whole_region_read_only,
-              gap_char,
-              boundary_char,
-              softclip_char,
-              colorize_snp_indel
-            )
-          else
-            first_row = process_oneline_of_bam(
-              line,
-              primary_only,
-              ref,
-              region,
-              span_whole_region_read_only,
-              gap_char,
-              boundary_char,
-              softclip_char,
-              colorize_snp_indel,
-              output_format,
-              first_row
-            )
-          end
-        end
-      end
-      unless $?.success?
-        raise "error: samtools view failed for #{bam} #{region}"
-      end
-    else
-      print_header(colorize_snp_indel, output_format) unless msa_mode
-      STDIN.each_line do |line|
-        next if line.starts_with?("@")
-        if builder = msa_builder
-          collect_msa_line(
-            builder,
+          first_row = process_sam_line(
             line,
-            primary_only,
-            ref,
-            region,
-            span_whole_region_read_only,
-            gap_char,
-            boundary_char,
-            softclip_char,
-            colorize_snp_indel
-          )
-        else
-          first_row = process_oneline_of_bam(
-            line,
+            msa_builder,
             primary_only,
             ref,
             region,
@@ -265,11 +215,78 @@ class Bam2Msa < Admiral::Command
           )
         end
       end
+      unless $?.success?
+        raise "error: samtools view failed for #{bam} #{region}"
+      end
+    else
+      print_header(colorize_snp_indel, output_format) unless msa_mode
+      STDIN.each_line do |line|
+        next if line.starts_with?("@")
+        first_row = process_sam_line(
+          line,
+          msa_builder,
+          primary_only,
+          ref,
+          region,
+          span_whole_region_read_only,
+          gap_char,
+          boundary_char,
+          softclip_char,
+          colorize_snp_indel,
+          output_format,
+          first_row
+        )
+      end
     end
 
     if builder = msa_builder
       builder.to_fasta(region.to_s, STDOUT)
     end
+  end
+
+  private def process_sam_line(
+    line : String,
+    msa_builder : GlobalMsa::Builder?,
+    primary_only : Int32,
+    ref : Hash(String, String),
+    region : Region,
+    span_whole_region_read_only : Int32,
+    gap_char : Char,
+    boundary_char : Char,
+    softclip_char : Char,
+    colorize_snp_indel : Int32,
+    output_format : Int32,
+    first_row : Bool
+  ) : Bool
+    if builder = msa_builder
+      collect_msa_line(
+        builder,
+        line,
+        primary_only,
+        ref,
+        region,
+        span_whole_region_read_only,
+        gap_char,
+        boundary_char,
+        softclip_char,
+        colorize_snp_indel
+      )
+      return first_row
+    end
+
+    process_oneline_of_bam(
+      line,
+      primary_only,
+      ref,
+      region,
+      span_whole_region_read_only,
+      gap_char,
+      boundary_char,
+      softclip_char,
+      colorize_snp_indel,
+      output_format,
+      first_row
+    )
   end
 
   private def collect_msa_line(
