@@ -50,9 +50,10 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ## Scope of v0.6.1
 
-This version implements **pairwise read-vs-reference alignment**. Global
-multiple-sequence alignment, WebAssembly/Web UI, the Rust rewrite, and allele
-frequency tables are deferred to later work.
+This version implements **pairwise read-vs-reference alignment** by default and
+deterministic reference-anchored **global MSA output** via `--msa`.
+WebAssembly/Web UI, the Rust rewrite, allele frequency tables, and MSA
+consensus/concatenation are deferred to later work.
 
 ## Build and test
 
@@ -340,10 +341,12 @@ output) completes in about 0.5 s.
   not provide committed pairalign-MSA truth. The CRISPResso2 BAM is tested for
   region/pairwise behavior, not CRISPResso2 allele-table alignment compatibility.
 - CRAM is smoke-tested but not covered by a large CRAM fixture.
-- Left/right boundary insertions follow existing pairwise cut semantics; no
-  global insertion-column normalization yet.
-- Global MSA, WASM/Web, Rust rewrite, and unique allele frequency tables are out
-  of scope for v0.6.1.
+- Pairwise left/right boundary insertions follow existing pairwise cut semantics;
+  `--msa` instead uses reference-anchored fixed insertion slots that are
+  left-aligned and right-padded.
+- WASM/Web, Rust rewrite, and unique allele frequency tables are out of scope for
+  v0.6.1. `--msa` emits one independent alignment per region and does not produce
+  a consensus row, allele-frequency table, or multi-region concatenation.
 
 ## WebAssembly
 
