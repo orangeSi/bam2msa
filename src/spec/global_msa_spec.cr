@@ -50,6 +50,17 @@ describe GlobalMsa::Builder do
     )
   end
 
+  it "rejects a non-positive FASTA wrap width" do
+    builder = GlobalMsa::Builder.new("ACGT", '-')
+    [-1, 0].each do |width|
+      io = IO::Memory.new
+      expect_raises(Exception, "error: MSA FASTA wrap width must be positive") do
+        builder.to_fasta("chr1:1-4", io, width)
+      end
+      io.to_s.should eq("")
+    end
+  end
+
   it "wraps FASTA sequence lines at 80 characters" do
     reference = "A" * 81
     builder = GlobalMsa::Builder.new(reference, '-')

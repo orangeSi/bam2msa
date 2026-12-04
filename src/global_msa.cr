@@ -66,6 +66,8 @@ module GlobalMsa
     end
 
     def to_fasta(region_label : String, io : IO = STDOUT, width : Int32 = 80) : Nil
+      raise "error: MSA FASTA wrap width must be positive, got #{width}" if width <= 0
+
       io << ">ref_" << region_label << '\n'
       write_wrapped(io, reference_row, width)
 

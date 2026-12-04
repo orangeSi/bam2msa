@@ -3,9 +3,10 @@
 **Current version: v0.6.1 (2026-12-03)**
 
 Convert an alignment BAM/CRAM file to pairwise read-vs-reference alignments
-(MSA-style rows) in a selected reference region. This release is the stabilized
-Crystal pairwise CLI: correctness fixes, linear-time alignment construction, and
-a vendored positive dataset with expected pairwise MSAs.
+(MSA-style rows) in a selected reference region, or emit a deterministic
+reference-anchored global MSA with `--msa`. The released CLI is the stabilized
+Crystal pairwise implementation: correctness fixes, linear-time alignment
+construction, and a vendored positive dataset with expected pairwise MSAs.
 
 ## What changed in v0.6.1
 
@@ -48,10 +49,11 @@ a vendored positive dataset with expected pairwise MSAs.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
-## Scope of v0.6.1
+## Scope of the unreleased `--msa` work
 
-This version implements **pairwise read-vs-reference alignment** by default and
-deterministic reference-anchored **global MSA output** via `--msa`.
+The released CLI implements **pairwise read-vs-reference alignment** by default.
+The unreleased `--msa` work on `feature/true-msa` adds deterministic
+reference-anchored **global MSA output**.
 WebAssembly/Web UI, the Rust rewrite, allele frequency tables, and MSA
 consensus/concatenation are deferred to later work.
 
@@ -366,9 +368,9 @@ Before creating a release tag, run:
 make release-check
 ```
 
-This runs `make msa-test` and all 292 positive cases against their expected
-MSAs, then measures each case with the release binary. Do not tag a release if
-this check fails.
+This runs the Crystal specs, `make msa-test`, and all 292 positive cases against
+their expected MSAs, then measures each case with the release binary. Do not tag
+a release if this check fails.
 
 - Tag: `v0.6.1`
 - Branch: `fix/crystal-cli-correctness-perf`

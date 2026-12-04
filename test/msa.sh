@@ -36,6 +36,24 @@ EOF
 cmp "$TMP/expected.fa" "$TMP/out.fa"
 echo "ok, global MSA CLI test passed!"
 
+cat > "$TMP/terminal.sam" <<'EOF'
+@HD	VN:1.6	SO:unsorted
+@SQ	SN:chr1	LN:8
+r1	0	chr1	1	60	4M1I	*	0	0	ACGTA	*
+EOF
+
+"$BIN" "$TMP/ref.fa" STDIN chr1:1-4 --msa < "$TMP/terminal.sam" > "$TMP/terminal.fa"
+
+cat > "$TMP/terminal.expected.fa" <<'EOF'
+>ref_chr1:1-4
+ACGT-
+>r1
+ACGTA
+EOF
+
+cmp "$TMP/terminal.expected.fa" "$TMP/terminal.fa"
+echo "ok, terminal insertion MSA CLI test passed!"
+
 samtools view -b -o "$TMP/reads.bam" "$TMP/reads.sam"
 samtools index "$TMP/reads.bam"
 

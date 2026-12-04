@@ -177,10 +177,13 @@ class Bam2Msa < Admiral::Command
     msa_mode : Bool
   )
     first_row = true
-    reference = ref[region.ref]?
-    raise "error: ref id #{region.ref} is missing from reference" if reference.nil?
-    region_reference = reference.byte_slice(region.start - 1, region.length)
-    msa_builder = msa_mode ? GlobalMsa::Builder.new(region_reference, gap_char) : nil
+    msa_builder = if msa_mode
+                    reference = ref[region.ref]?
+                    raise "error: ref id #{region.ref} is missing from reference" if reference.nil?
+                    GlobalMsa::Builder.new(reference.byte_slice(region.start - 1, region.length), gap_char)
+                  else
+                    nil
+                  end
 
     if bam != "STDIN"
       raise "error: cann't find samtools in $PATH" unless Process.find_executable("samtools")
@@ -268,8 +271,7 @@ class Bam2Msa < Admiral::Command
         span_whole_region_read_only,
         gap_char,
         boundary_char,
-        softclip_char,
-        colorize_snp_indel
+        softclip_char
       )
       return first_row
     end
@@ -298,8 +300,7 @@ class Bam2Msa < Admiral::Command
     span_whole_region_read_only : Int32,
     gap_char : Char,
     boundary_char : Char,
-    softclip_char : Char,
-    colorize_snp_indel : Int32
+    softclip_char : Char
   ) : Nil
     msa = bam2msa_oneline(
       line,
@@ -310,7 +311,8 @@ class Bam2Msa < Admiral::Command
       gap_char,
       boundary_char,
       softclip_char,
-      colorize_snp_indel
+      0,
+      true
     )
     return if msa.nil?
     builder.add(msa.query, msa.ref_msa, msa.query_msa, boundary_char, softclip_char)
@@ -373,7 +375,7 @@ class Bam2Msa < Admiral::Command
     false
   end
 
-  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32) : MSA?
+  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false) : MSA?
     arr = line.split('\t')
     return nil if arr.size < 11
 
@@ -488,12 +490,15 @@ class Bam2Msa < Admiral::Command
     i = 0
     while i < ref_bytes.size
       byte = ref_bytes[i]
-      if ref_index >= region.start - 1 && ref_index <= region.end - 1
+      gap_byte = byte == gap_char.ord.to_u8
+      in_region = ref_index >= region.start - 1 && ref_index <= region.end - 1
+      terminal_insertion = include_terminal_insertion && gap_byte && ref_index == region.end
+      if in_region || terminal_insertion
         ref_cut << byte.unsafe_chr
         query_cut << query_bytes[i].unsafe_chr
-        ref_no_gap_count += 1 unless byte == gap_char.ord.to_u8
+        ref_no_gap_count += 1 unless gap_byte
       end
-      ref_index += 1 unless byte == gap_char.ord.to_u8
+      ref_index += 1 unless gap_byte
       i += 1
     end
 
