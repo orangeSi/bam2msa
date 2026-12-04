@@ -35,3 +35,40 @@ EOF
 
 cmp "$TMP/expected.fa" "$TMP/out.fa"
 echo "ok, global MSA CLI test passed!"
+
+samtools view -b -o "$TMP/reads.bam" "$TMP/reads.sam"
+samtools index "$TMP/reads.bam"
+
+"$BIN" "$TMP/ref.fa" "$TMP/reads.bam" "chr1:1-4,chr1:5-8" --msa > "$TMP/multi.fa"
+
+cat > "$TMP/multi.expected.fa" <<'EOF'
+>ref_chr1:1-4
+AC--GT
+>r1
+ACGGGT
+>r2
+AC--GT
+>ref_chr1:5-8
+ACGT
+EOF
+
+cmp "$TMP/multi.expected.fa" "$TMP/multi.fa"
+
+CRISPRESSO2_REF=test/positive/public/crispresso2/ref/smallGenome.fa
+CRISPRESSO2_BAM=test/positive/public/crispresso2/bam/Both.Cas9.fastq.smallGenome.bam
+
+"$BIN" "$CRISPRESSO2_REF" "$CRISPRESSO2_BAM" chr9:1000-1039 --msa > "$TMP/crispresso2.fa"
+
+grep -q '^>ref_chr9:1000-1039$' "$TMP/crispresso2.fa"
+[ "$(grep -c '^>' "$TMP/crispresso2.fa")" -eq 237 ]
+if awk 'BEGIN{width=0;bad=0} !/^>/ { if (width == 0) width=length($0); if (length($0) != width) bad=1 } END{exit bad}' "$TMP/crispresso2.fa"; then
+  :
+else
+  echo "FAIL: CRISPResso2 MSA rows have unequal lengths" >&2
+  exit 1
+fi
+if awk '!/^>/ && /[~s]/ { bad = 1 } END { exit bad ? 0 : 1 }' "$TMP/crispresso2.fa"; then
+  echo "FAIL: boundary/softclip characters leaked into MSA output" >&2
+  exit 1
+fi
+echo "ok, multi-region and CRISPResso2 MSA tests passed!"
