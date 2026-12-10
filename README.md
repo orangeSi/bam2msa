@@ -12,6 +12,14 @@ for a selected genomic region. It supports two output modes:
 The implementation is written in Crystal and uses `samtools` for BAM/CRAM
 access.
 
+## What changed in v0.7.0
+
+- Added `--msa` for deterministic reference-anchored global MSA output.
+- Added fixed insertion slots, terminal insertion support, boundary/softclip
+  to gap conversion, reference-first aligned FASTA, and 80-column wrapping.
+- Added `GlobalMsa::Builder`, MSA unit/CLI tests, and full positive-suite
+  release checks.
+
 ## Features
 
 - Region-based projection: only the requested reference interval is built.
