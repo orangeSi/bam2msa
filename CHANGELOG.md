@@ -4,11 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.7.2] - 2026-12-10
+## [0.7.3] - 2026-12-10
 
 ### Fixed
 
 - Linux release binaries are now statically linked, removing the `GLIBC_2.34` requirement that made v0.7.1 fail on systems with older glibc.
+- Fixed the GitHub Actions environment expression so release workflows parse correctly.
 
 ## [0.7.1] - 2026-12-10
 

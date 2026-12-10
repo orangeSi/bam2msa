@@ -21,8 +21,6 @@ jobs:
   build-test:
     name: build-test (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
-    env:
-      CRYSTAL_FLAGS: ${{ runner.os == 'Linux' && '--release --static' || '--release' }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,15 +28,19 @@ jobs:
           - platform: linux-x86_64
             os: ubuntu-22.04
             arch: x86_64
+            crystal_flags: "--release --static"
           - platform: linux-aarch64
             os: ubuntu-24.04-arm
             arch: aarch64
+            crystal_flags: "--release --static"
           - platform: macos-x86_64
             os: macos-15-intel
             arch: x86_64
+            crystal_flags: "--release"
           - platform: macos-arm64
             os: macos-15
             arch: aarch64
+            crystal_flags: "--release"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,6 +64,8 @@ jobs:
         run: brew install samtools
 
       - name: Build
+        env:
+          CRYSTAL_FLAGS: ${{ matrix.crystal_flags }}
         run: make build
 
       - name: Verify Linux binary is static
@@ -74,6 +78,8 @@ jobs:
           fi
 
       - name: Run specs and full positive suite
+        env:
+          CRYSTAL_FLAGS: ${{ matrix.crystal_flags }}
         run: |
           make spec
           make positive
@@ -81,6 +87,8 @@ jobs:
 
       - name: Run release check on Linux x86_64
         if: matrix.platform == 'linux-x86_64'
+        env:
+          CRYSTAL_FLAGS: ${{ matrix.crystal_flags }}
         run: make release-check
 
       - name: Verify binary version matches tag

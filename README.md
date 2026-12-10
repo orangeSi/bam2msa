@@ -1,6 +1,6 @@
 # bam2msa
 
-**Current version: v0.7.2 (2026-12-10)**
+**Current version: v0.7.3 (2026-12-10)**
 
 `bam2msa` converts a BAM/CRAM alignment file into read-vs-reference alignments
 for a selected genomic region. It supports two output modes:
@@ -12,11 +12,11 @@ for a selected genomic region. It supports two output modes:
 The implementation is written in Crystal and uses `samtools` for BAM/CRAM
 access.
 
-## What changed in v0.7.2
+## What changed in v0.7.3
 
 - Linux release builds now use Crystal's static linking, removing the glibc
   version requirement from Linux x86_64 and aarch64 binaries.
-- Added Linux/macOS GitHub Actions release builds and draft releases.
+- Fixed the release workflow environment expression.
 
 ## Features
 
