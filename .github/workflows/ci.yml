@@ -21,6 +21,8 @@ jobs:
   build-test:
     name: build-test (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
+    env:
+      CRYSTAL_FLAGS: ${{ runner.os == 'Linux' && '--release --static' || '--release' }}
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +63,15 @@ jobs:
 
       - name: Build
         run: make build
+
+      - name: Verify Linux binary is static
+        if: runner.os == 'Linux'
+        run: |
+          if ! file bin/bam2msa | grep -q 'statically linked'; then
+            echo "Linux release binary is not statically linked" >&2
+            file bin/bam2msa >&2
+            exit 1
+          fi
 
       - name: Run specs and full positive suite
         run: |

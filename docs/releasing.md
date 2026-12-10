@@ -12,7 +12,8 @@ Windows native builds are not part of the current release workflow.
 | macOS x86_64 | `macos-15-intel` | `bam2msa-vX.Y.Z-macos-x86_64.tar.gz` |
 | macOS arm64 | `macos-15` | `bam2msa-vX.Y.Z-macos-arm64.tar.gz` |
 
-Every platform runs:
+Linux x86_64 and Linux aarch64 are built with `--static`. macOS builds are
+normal dynamic binaries. Every platform runs:
 
 ```bash
 make spec
