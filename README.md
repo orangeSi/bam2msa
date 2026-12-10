@@ -119,33 +119,38 @@ Use `--msa` when you want aligned FASTA instead of pairwise TSV.
 `pairs.tsv` contains one read-vs-reference row per accepted read. The default
 format has 15 columns; see [Output](#output).
 
-### Global MSA with an insertion
+### Global MSA with multiple reads and an insertion
 
-The repository includes a small BAM with an insertion inside the selected
-region:
+The repository includes a committed BAM with three reads and an insertion
+inside this region:
 
 ```bash
 ./bin/bam2msa \
   test/positive/synthetic/ref.fa \
-  test/positive/synthetic/cases/insertion_inside/sample.bam \
-  chr1:1-20 \
+  test/positive/synthetic/cases/grid_local_inside_multi_read/sample.bam \
+  chr1:50-90 \
   --msa
 ```
 
 Output:
 
 ```text
->ref_chr1:1-20
-CCCCCCAACC--GATCAGCGGT
+>ref_chr1:50-90
+TACGAAGCGAGTATCGTCTCGACCATACTAAGGTTGCCC-AA
 >r1
-CCCCCCAACCGGGATCAGCGGT
+TACGAAGCGAGTATCGTCTC----------------------
+>r2
+TACGAAGCGAGTATCGTCTCGACCATACTAAGGTTGCCCAAA
+>r3
+-ACGAAGCGAGTATCGTCTCGACCATACTAAGGTTGCCC-AA
 ```
 
-The insert has two `G` bases after the 10th reference base. In the global MSA:
+All four rows have length 42. In this example:
 
-- the reference row gets `--` at that insertion slot
-- the read row gets `GG`
-- both rows have the same length
+- `r2` has a one-base insertion after reference position 88
+- the reference row gets one `-` at that insertion slot
+- `r1` covers the region start through position 69, then is padded with gaps
+- `r3` has a leading deletion at the region start
 - the reference is always the first FASTA record
 
 This example uses the committed test BAM. Replace it with your own indexed BAM
