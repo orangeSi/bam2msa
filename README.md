@@ -92,6 +92,20 @@ make build CRYSTAL=/path/to/crystal
 
 ## Quick start
 
+The command form is:
+
+```bash
+bam2msa [options] <reference.fa> <sample.bam|STDIN> <region>
+```
+
+| Argument | Meaning |
+|---|---|
+| `reference.fa` | Reference FASTA used by the BAM/CRAM |
+| `sample.bam` | Indexed BAM/CRAM, or `STDIN` for SAM input |
+| `region` | 1-based inclusive region, e.g. `chr1:1000-1200` |
+
+Use `--msa` when you want aligned FASTA instead of pairwise TSV.
+
 ### Pairwise output
 
 ```bash
@@ -102,25 +116,40 @@ make build CRYSTAL=/path/to/crystal
   > pairs.tsv
 ```
 
-### Global MSA output
+`pairs.tsv` contains one read-vs-reference row per accepted read. The default
+format has 15 columns; see [Output](#output).
+
+### Global MSA with an insertion
+
+The repository includes a small BAM with an insertion inside the selected
+region:
 
 ```bash
 ./bin/bam2msa \
-  reference.fa \
-  sample.bam \
-  chr1:1000-1200 \
-  --msa \
-  > region.msa.fa
+  test/positive/synthetic/ref.fa \
+  test/positive/synthetic/cases/insertion_inside/sample.bam \
+  chr1:1-20 \
+  --msa
 ```
 
-The MSA FASTA starts with the reference row:
+Output:
 
 ```text
->ref_chr1:1000-1200
-ACGT...
->read_id
-ACGT...
+>ref_chr1:1-20
+CCCCCCAACC--GATCAGCGGT
+>r1
+CCCCCCAACCGGGATCAGCGGT
 ```
+
+The insert has two `G` bases after the 10th reference base. In the global MSA:
+
+- the reference row gets `--` at that insertion slot
+- the read row gets `GG`
+- both rows have the same length
+- the reference is always the first FASTA record
+
+This example uses the committed test BAM. Replace it with your own indexed BAM
+and reference for real data.
 
 ### Multiple regions
 
@@ -192,6 +221,10 @@ Format 2 emits a `ref` row followed by `query` rows.
 - One FASTA block per region
 - Sequences wrapped at 80 columns
 - Standard gaps use `--gap-char` (default `-`)
+- `--output-format` and `--colorize-snp-indel` are ignored
+
+See [Global MSA with an insertion](#global-msa-with-an-insertion) for a
+BAM-backed example with an insertion inside the region.
 
 In MSA mode:
 
