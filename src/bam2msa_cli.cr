@@ -46,7 +46,7 @@ class Bam2Msa < Admiral::Command
     default: false,
     description: "emit one aligned FASTA MSA per region instead of pairwise TSV"
   define_help description: "convert bam to msa format for alignment file"
-  define_version "0.7.0"
+  define_version "0.7.1"
 
   def run
     STDOUT.flush_on_newline = false

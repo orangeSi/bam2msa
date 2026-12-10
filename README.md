@@ -1,6 +1,6 @@
 # bam2msa
 
-**Current version: v0.7.0 (2026-12-04)**
+**Current version: v0.7.1 (2026-12-10)**
 
 `bam2msa` converts a BAM/CRAM alignment file into read-vs-reference alignments
 for a selected genomic region. It supports two output modes:
@@ -12,13 +12,14 @@ for a selected genomic region. It supports two output modes:
 The implementation is written in Crystal and uses `samtools` for BAM/CRAM
 access.
 
-## What changed in v0.7.0
+## What changed in v0.7.1
 
-- Added `--msa` for deterministic reference-anchored global MSA output.
-- Added fixed insertion slots, terminal insertion support, boundary/softclip
-  to gap conversion, reference-first aligned FASTA, and 80-column wrapping.
-- Added `GlobalMsa::Builder`, MSA unit/CLI tests, and full positive-suite
-  release checks.
+- Added Linux x86_64/aarch64 and macOS x86_64/arm64 CI with full positive-suite
+  testing.
+- Added tag-triggered draft GitHub Releases with platform archives and
+  `SHA256SUMS`.
+- Rewrote README and added `docs/releasing.md`, including a multi-read
+  insertion example for `--msa`.
 
 ## Features
 
