@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Added a Linux/macOS GitHub Actions matrix for x86_64 and aarch64, with full positive-suite testing and tag-triggered draft releases.
+- Added release packaging and `SHA256SUMS` assets.
+
+### Documentation
+
+- Rewrote README and added `docs/releasing.md` for CI/release operation.
+
 ## [0.7.0] - 2026-12-04
 
 ### Added

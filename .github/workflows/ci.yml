@@ -1,0 +1,122 @@
+name: CI and draft release
+
+on:
+  push:
+    branches:
+      - master
+      - "ci/**"
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: build-test (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-22.04
+            arch: x86_64
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
+            arch: aarch64
+          - platform: macos-x86_64
+            os: macos-15-intel
+            arch: x86_64
+          - platform: macos-arm64
+            os: macos-15
+            arch: aarch64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Crystal
+        uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: "1.22.3"
+          arch: ${{ matrix.arch }}
+
+      - name: Install samtools on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y samtools
+
+      - name: Install samtools on macOS
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: brew install samtools
+
+      - name: Build
+        run: make build
+
+      - name: Run specs and full positive suite
+        run: |
+          make spec
+          make positive
+          make msa-test
+
+      - name: Run release check on Linux x86_64
+        if: matrix.platform == 'linux-x86_64'
+        run: make release-check
+
+      - name: Verify binary version matches tag
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          expected="${GITHUB_REF_NAME#v}"
+          actual="$(./bin/bam2msa --version)"
+          if [ "$actual" != "$expected" ]; then
+            echo "binary version $actual does not match tag version $expected" >&2
+            exit 1
+          fi
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: bam2msa-${{ matrix.platform }}
+          path: bin/bam2msa
+          if-no-files-found: error
+
+  draft-release:
+    name: draft release
+    needs: build-test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: raw
+
+      - name: Package release assets
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          chmod +x scripts/package-release.sh
+          scripts/package-release.sh "$TAG" raw dist
+
+      - name: Create draft GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          name: bam2msa ${{ github.ref_name }}
+          files: dist/*
