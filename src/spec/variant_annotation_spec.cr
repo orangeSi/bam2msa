@@ -224,6 +224,39 @@ describe VariantAnnotation do
     summary.aa_change.should contain("ins")
   end
 
+  it "keeps in-frame indels upstream of a stop codon from becoming nonsense or stop_lost" do
+    cds = test_cds([GeneAnnotation::Segment.new(1, 12, 0)], "ATGAAATTTTAA")
+    cds.reference_protein.should eq("MKF*")
+    annotator = VariantAnnotation::Annotator.new(test_model([cds]), nil)
+
+    rows = annotator.annotate(test_meta, [test_del(3, "GAAA", "G", "left")])
+    detail = variant_rows(rows)[0]
+    detail.consequence.should eq("inframe_deletion")
+    detail.aa_change.should eq("2del")
+    summary = read_cds_rows(rows)[0]
+    summary.consequence.should eq("inframe_deletion")
+    summary.aa_change.should eq("2del")
+
+    rows = annotator.annotate(test_meta, [test_ins(3, "G", "GCCC", "left")])
+    detail = variant_rows(rows)[0]
+    detail.consequence.should eq("inframe_insertion")
+    summary = read_cds_rows(rows)[0]
+    summary.consequence.should eq("inframe_insertion")
+    summary.aa_change.should eq("1_2insP")
+
+    rows = annotator.annotate(test_meta, [test_del(3, "GAAA", "G", "left"), test_snp(10, "T", "C")])
+    details = variant_rows(rows)
+    details[0].consequence.should eq("inframe_deletion")
+    details[1].consequence.should eq("stop_lost")
+    summary = read_cds_rows(rows)[0]
+    summary.consequence.should eq("stop_lost")
+    summary.aa_change.should eq("2del;*4Q")
+
+    rows = annotator.annotate(test_meta, [test_del(3, "GAAA", "G", "left"), test_snp(8, "T", "A"), test_snp(9, "T", "A")])
+    summary = read_cds_rows(rows)[0]
+    summary.consequence.should eq("nonsense")
+  end
+
   it "reports frameshift for one-base insertions and deletions without downstream AAs" do
     cds = test_cds([GeneAnnotation::Segment.new(1, 9, 0)], "ATGAAATTT")
     annotator = VariantAnnotation::Annotator.new(test_model([cds]), nil)

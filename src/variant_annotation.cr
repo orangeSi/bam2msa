@@ -235,21 +235,33 @@ module VariantAnnotation
 
       ref_stop_index = ref_protein.index('*')
       mut_stop_index = mut_protein.index('*')
-      nonsense = false
-      if mut_stop_index
-        if ref_stop_index
-          nonsense = mut_stop_index < ref_stop_index
-        else
-          nonsense = true
-        end
-      end
-
+      expected_stop_index = ref_stop_index || 0
       stop_lost = false
       if ref_stop_index
         stop_start = @phase + ref_stop_index * 3
-        stop_end = stop_start + 2
-        if mapped.any? { |m| edit_affects_range?(m, stop_start, stop_end) }
-          stop_lost = (mut_protein[ref_stop_index]? != '*')
+        expected_stop_offset = mutated_reference_boundary(stop_start, mapped)
+        expected_stop_index = expected_stop_offset >= @phase ? (expected_stop_offset - @phase) // 3 : 0
+        mutated_stop_codon =
+          if expected_stop_offset >= 0 && expected_stop_offset + 3 <= mut_cds.size
+            mut_cds[expected_stop_offset, 3]
+          else
+            ""
+          end
+        mutated_stop_aa =
+          if mutated_stop_codon.size == 3
+            translate_codon_string(mutated_stop_codon)
+          else
+            nil
+          end
+        stop_lost = mutated_stop_aa.nil? || (mutated_stop_aa != '*' && mutated_stop_aa != 'X')
+      end
+
+      nonsense = false
+      if mut_stop_index
+        if ref_stop_index
+          nonsense = mut_stop_index < expected_stop_index
+        else
+          nonsense = true
         end
       end
 
@@ -319,6 +331,30 @@ module VariantAnnotation
       aa_change = "unknown" if consequence == "unknown" && aa_change.empty?
 
       CdsAnalysis.new(consequence, aa_change, details)
+    end
+
+    private def mutated_reference_boundary(ref_boundary : Int32, mapped : Array(MappedEdit)) : Int32
+      deleted = [] of Int32
+      insertions = [] of MappedEdit
+      mapped.each do |m|
+        case m.kind
+        when "DEL"
+          m.deleted_offsets.each { |offset| deleted << offset }
+        when "INS"
+          insertions << m
+        end
+      end
+      count = 0
+      offset = 0
+      while offset < ref_boundary
+        count += 1 unless deleted.includes?(offset)
+        offset += 1
+      end
+      insertions.each do |m|
+        insertion_offset = m.insertion_offset.not_nil!
+        count += m.inserted_seq.size if insertion_offset <= ref_boundary
+      end
+      count
     end
 
     private def map_edit(index : Int32, edit : Edit) : MappedEdit?
@@ -731,18 +767,26 @@ module VariantAnnotation
     end
 
     def finish : Nil
-      @io.close unless @io.closed?
       begin
+        @io.close unless @io.closed?
         File.rename(@tmp_path, @path)
       rescue ex
+        begin
+          @io.close unless @io.closed?
+        rescue
+        end
         File.delete(@tmp_path) if File.exists?(@tmp_path)
         raise ex
       end
     end
 
     def abort : Nil
-      @io.close unless @io.closed?
-      File.delete(@tmp_path) if File.exists?(@tmp_path)
+      begin
+        @io.close unless @io.closed?
+      rescue
+      ensure
+        File.delete(@tmp_path) if File.exists?(@tmp_path)
+      end
     end
 
     private def sanitize(value : String) : String
