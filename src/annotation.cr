@@ -1,5 +1,6 @@
 require "./genetic_code"
 require "./annotation/gff"
+require "./annotation/genbank"
 
 module GeneAnnotation
   record Segment, start : Int32, finish : Int32, phase : Int32
@@ -94,8 +95,59 @@ module GeneAnnotation
     case format.downcase
     when "gff3" then Gff.parse(path, refs, genetic_code_override, gff3: true)
     when "gtf"  then Gff.parse(path, refs, genetic_code_override, gff3: false)
-    when "auto" then raise "error: annotation format auto-detection requires Task 3"
-    else             raise "error: unsupported annotation format #{format}"
+    when "genbank", "gb", "gbk" then Genbank.parse(path, refs, genetic_code_override)
+    when "auto"
+      format = detect_format(path)
+      load(path, format, refs, genetic_code_override)
+    else
+      raise "error: unsupported annotation format #{format}"
+    end
+  end
+
+  def self.detect_format(path : String) : String
+    saw_locus = false
+    saw_features = false
+    saw_gff3_header = false
+    saw_gff3_attr = false
+    saw_gtf = false
+    lines = 0
+
+    File.each_line(path) do |line|
+      lines += 1
+      stripped = line.strip
+      saw_locus = true if stripped.starts_with?("LOCUS")
+      saw_features = true if stripped.starts_with?("FEATURES")
+      saw_gff3_header = true if stripped.starts_with?("##gff-version 3")
+      saw_gff3_attr = true if line.includes?("ID=") || line.includes?("Parent=")
+      if line.includes?("gene_id \"") || line.includes?("transcript_id \"")
+        saw_gtf = true
+      end
+      break if saw_locus && saw_features
+      break if lines >= 1000
+    end
+
+    if saw_locus && saw_features
+      return "genbank"
+    end
+
+    gff3_markers = saw_gff3_header || saw_gff3_attr
+    if gff3_markers && saw_gtf
+      raise "error: cannot detect annotation format; pass --annotation-format"
+    elsif gff3_markers
+      return "gff3"
+    elsif saw_gtf
+      return "gtf"
+    end
+
+    case File.extname(path).downcase
+    when ".gff3", ".gff"
+      "gff3"
+    when ".gtf"
+      "gtf"
+    when ".gb", ".gbk", ".genbank"
+      "genbank"
+    else
+      raise "error: cannot detect annotation format; pass --annotation-format"
     end
   end
 end
