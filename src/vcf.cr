@@ -3,7 +3,8 @@ require "./region"
 
 module Vcf
   record Variant, chrom : String, pos : Int32, ref : String, alt : String,
-    event : String, read_id : String, strand : String, mapq : Int32, cigar : String
+    event : String, read_id : String, strand : String, mapq : Int32, cigar : String,
+    anchor_side : String
 
   def self.escape_info(value : String) : String
     value
@@ -102,7 +103,7 @@ module Vcf
           if ref_base != query_base && ref_idx >= region.start - 1 && ref_idx <= region.end - 1
             variants << Variant.new(
               region.ref, ref_idx + 1, ref_base.to_s, query_base.to_s,
-              "SNP", read_id, strand, mapq, raw_cigar
+              "SNP", read_id, strand, mapq, raw_cigar, "none"
             )
           end
         end
@@ -116,14 +117,14 @@ module Vcf
             anchor = ref_seq.byte_at(ref_pos - 1).unsafe_chr.to_s
             variants << Variant.new(
               region.ref, anchor_pos, anchor, anchor + inserted,
-              "INS", read_id, strand, mapq, raw_cigar
+              "INS", read_id, strand, mapq, raw_cigar, "left"
             )
           end
         elsif region.start == 1
           anchor = ref_seq.byte_at(0).unsafe_chr.to_s
           variants << Variant.new(
             region.ref, 1, anchor, inserted + anchor,
-            "INS", read_id, strand, mapq, raw_cigar
+            "INS", read_id, strand, mapq, raw_cigar, "right"
           )
         end
         query_pos += len
@@ -136,13 +137,13 @@ module Vcf
             anchor = ref_seq.byte_at(ref_pos - 1).unsafe_chr.to_s
             variants << Variant.new(
               region.ref, ref_pos, anchor + deleted, anchor,
-              "DEL", read_id, strand, mapq, raw_cigar
+              "DEL", read_id, strand, mapq, raw_cigar, "left"
             )
           elsif ref_pos + len < ref_seq.size
             right = ref_seq.byte_at(ref_pos + len).unsafe_chr.to_s
             variants << Variant.new(
               region.ref, 1, deleted + right, right,
-              "DEL", read_id, strand, mapq, raw_cigar
+              "DEL", read_id, strand, mapq, raw_cigar, "right"
             )
           end
         end
