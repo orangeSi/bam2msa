@@ -37,9 +37,14 @@ module GeneAnnotation
         lineno += 1
         stripped = line.strip
         next if stripped.empty?
-        next if stripped.starts_with?("#")
         break if stripped.starts_with?("##FASTA")
-        raw << parse_line(path, lineno, line, gff3)
+        next if stripped.starts_with?("#")
+        feature = parse_line(path, lineno, line, gff3)
+        next unless refs.has_key?(feature.contig)
+        if feature.finish > refs[feature.contig].bytesize
+          raise "error: #{path}:#{lineno}: feature #{feature.start}..#{feature.finish} exceeds reference length for contig #{feature.contig}"
+        end
+        raw << feature
       end
       build_model(path, raw, refs, genetic_code_override, gff3)
     end
@@ -103,7 +108,8 @@ module GeneAnnotation
           attrs[percent_decode(field)] = ""
         else
           key = percent_decode(field[0, idx].strip)
-          value = percent_decode(field[(idx + 1)..].strip)
+          raw_value = field[(idx + 1)..].strip
+          value = key == "Parent" ? raw_value : percent_decode(raw_value)
           attrs[key] = value unless key.empty?
         end
       end
@@ -163,11 +169,19 @@ module GeneAnnotation
       end
     end
 
-    private def self.first_parent(attrs : Hash(String, String)) : String?
+    private def self.parents(attrs : Hash(String, String)) : Array(String)
       parent = attrs["Parent"]?
-      return nil if parent.nil? || parent.empty?
-      first = parent.split(',').first.strip
-      first.empty? ? nil : first
+      result = [] of String
+      return result if parent.nil? || parent.empty?
+      parent.split(',').each do |part|
+        decoded = percent_decode(part.strip)
+        result << decoded unless decoded.empty?
+      end
+      result
+    end
+
+    private def self.first_parent(attrs : Hash(String, String)) : String?
+      parents(attrs).first?
     end
 
     private def self.build_model(path : String, raw : Array(RawFeature),
@@ -246,55 +260,66 @@ module GeneAnnotation
 
       raw.each do |f|
         next unless f.feature_type == "CDS"
-        transcript_id =
-          if gff3
-            f.attrs["transcript_id"]? || first_parent(f.attrs) || f.attrs["ID"]? ||
-              "transcript_#{f.contig}_#{f.strand}_#{f.start}_#{f.finish}"
-          else
-            f.attrs["transcript_id"]? || f.attrs["gene_id"]? ||
-              "transcript_#{f.contig}_#{f.strand}_#{f.start}_#{f.finish}"
+        transcript_ids = [] of String
+        if gff3
+          if tid = f.attrs["transcript_id"]?
+            transcript_ids << tid unless tid.empty?
           end
-        key = {f.contig, f.strand.to_s, transcript_id}
-        group = groups[key]?
-        unless group
-          group = CdsGroup.new(f.contig, f.strand.to_s, transcript_id)
-          groups[key] = group
-          group_order << key
-        end
-        if group.segments.empty?
-          gene_id = resolve_gene_id.call(transcript_id, f)
-          group.gene_id = gene_id
-          group.gene_name = resolve_gene_name.call(gene_id, transcript_id, f)
-          group.cds_id = f.attrs["cds_id"]? || f.attrs["ID"]? || "cds_#{transcript_id}"
-          table =
-            if override = genetic_code_override
-              override
-            elsif t = f.attrs["transl_table"]?
-              t.to_i32? || 1
-            else
-              1
+          if transcript_ids.empty?
+            transcript_ids = parents(f.attrs)
+          end
+          if transcript_ids.empty?
+            if id = f.attrs["ID"]?
+              transcript_ids << id unless id.empty?
             end
-          GeneticCode.validate!(table)
-          group.transl_table = table
+          end
+        else
+          if tid = f.attrs["transcript_id"]?
+            transcript_ids << tid unless tid.empty?
+          end
         end
-        group.segments << Segment.new(f.start, f.finish, f.phase)
-        group.segment_lines << f.line
+        if transcript_ids.empty?
+          transcript_ids << "transcript_#{f.contig}_#{f.strand}_#{f.start}_#{f.finish}"
+        end
+
+        transcript_ids.each do |transcript_id|
+          key = {f.contig, f.strand.to_s, transcript_id}
+          group = groups[key]?
+          unless group
+            group = CdsGroup.new(f.contig, f.strand.to_s, transcript_id)
+            groups[key] = group
+            group_order << key
+          end
+          if group.segments.empty?
+            gene_id = resolve_gene_id.call(transcript_id, f)
+            group.gene_id = gene_id
+            group.gene_name = resolve_gene_name.call(gene_id, transcript_id, f)
+            group.cds_id = f.attrs["cds_id"]? || f.attrs["ID"]? || "cds_#{transcript_id}"
+            table =
+              if override = genetic_code_override
+                override
+              elsif t = f.attrs["transl_table"]?
+                parsed_table = t.to_i32?
+                if parsed_table.nil?
+                  raise "error: #{path}:#{f.line}: invalid transl_table #{t.inspect}"
+                end
+                parsed_table
+              else
+                1
+              end
+            GeneticCode.validate!(table)
+            group.transl_table = table
+          end
+          group.segments << Segment.new(f.start, f.finish, f.phase)
+          group.segment_lines << f.line
+        end
       end
 
       cds_models = [] of CdsModel
       group_order.each do |key|
         group = groups[key]
         reference = refs[group.contig]?
-        if reference.nil?
-          line = group.segment_lines.first? || 0
-          raise "error: #{path}:#{line}: no reference sequence found for contig #{group.contig}"
-        end
-        group.segment_lines.each_with_index do |line, idx|
-          seg = group.segments[idx]
-          if seg.finish > reference.bytesize
-            raise "error: #{path}:#{line}: segment #{seg.start}..#{seg.finish} exceeds reference length for contig #{group.contig}"
-          end
-        end
+        next if reference.nil?
 
         paired = group.segments.zip(group.segment_lines)
         ascending = paired.sort_by { |seg, _| seg.start }
@@ -323,6 +348,7 @@ module GeneAnnotation
 
       regions = [] of RegionFeature
       raw.each do |f|
+        next unless refs.has_key?(f.contig)
         next unless REGION_TYPES.includes?(f.feature_type)
         if gff3
           id = f.attrs["ID"]?
