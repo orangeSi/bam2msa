@@ -1,18 +1,33 @@
 # bam2msa
 
-**Current version: v0.8.0 (2026-12-10)**
+**Current version: v0.9.0 (2026-12-17)**
 
 `bam2msa` converts a BAM/CRAM alignment file into read-vs-reference alignments
-for a selected genomic region. It supports two output modes:
+for a selected genomic region. It supports two alignment output modes and
+optional variant annotation:
 
 - **Pairwise mode** (default): one gapped read-vs-reference row per read.
 - **Global MSA mode** (`--msa`): one aligned FASTA block per region, with the
   reference first and all reads column-aligned.
+- **Variant annotation** (opt-in): per-read SNP/insertion/deletion detail rows
+  and per-read CDS protein-change summaries written to a separate TSV.
 
 The implementation is written in Crystal and uses `samtools` for BAM/CRAM
 access.
 
-## What changed in v0.8.0
+## What changed in v0.9.0
+
+- Added `--annotation PATH` and `--annotation-out PATH` for optional per-read
+  variant annotation against GFF3, GTF, or GenBank coding annotations.
+- Added `--annotation-format auto|gff3|gtf|genbank` and
+  `--genetic-code N` (NCBI tables 1, 2, 3, 4, 5, 11, 12, 13, 21, 23).
+- Annotation output is a plain 24-column TSV with `variant` detail rows and
+  `read_cds` summary rows; existing pairwise TSV, `--msa`, and `--vcf` output
+  are unchanged.
+- Added `make annotation-test` and annotation fixtures for GFF3, GTF, and
+  GenBank integration coverage.
+
+### Earlier changes in v0.8.0
 
 - Renamed the pairwise metadata columns `read_start` and `read_end` to
   `ref_align_start` and `ref_align_end` to clarify that they are reference
@@ -31,6 +46,9 @@ access.
 - Region-based projection: only the requested reference interval is built.
 - Pairwise TSV output with optional colored SNP/indel display.
 - Deterministic reference-anchored global MSA output.
+- Optional per-read variant annotation from GFF3, GTF, and GenBank coding
+  annotations, with genetic-code translation and combined per-read CDS
+  protein-change summaries.
 - Point mutations, internal deletions, insertions, terminal insertions, and
   multiple insertion sites.
 - Multiple regions per invocation; each region gets an independent MSA block.
@@ -272,6 +290,83 @@ The synthetic positive suite also provides expected per-read VCF files, and
 `gofasta` intentionally omits some start-boundary indels; those become tracked
 boundary exceptions while all common records must match.
 
+### Variant annotation output
+
+`--annotation PATH` together with `--annotation-out PATH` writes a separate
+per-read annotation TSV while stdout keeps the normal pairwise or `--msa`
+output:
+
+```bash
+./bin/bam2msa test/positive/synthetic/ref.fa \
+  test/positive/synthetic/cases/grid_full_mismatch_X/sample.bam \
+  chr1:1-200 \
+  --annotation test/annotation/fixtures/test.gff3 \
+  --annotation-out variants.annotation.tsv
+```
+
+Annotation is opt-in and requires both flags. Supported inputs:
+
+- `--annotation-format auto|gff3|gtf|genbank` (default `auto`)
+- `auto` detects GenBank via `LOCUS`/`FEATURES`, GFF3 via `##gff-version 3`
+  and `ID=`/`Parent=`, and GTF via `gene_id "..."`/`transcript_id "..."`, with
+  filename-extension fallback; ambiguous GFF3/GTF input requires an explicit
+  format
+- GFF3/GTF input supports `CDS`, `gene`, and `mRNA`/`transcript` features,
+  including split CDS segments and negative-strand CDS
+- GenBank input supports `LOCUS`, `FEATURES`, `CDS` locations (`join`,
+  `complement`, `<`, `>`, `codon_start`), and standard qualifiers
+- features on contigs not requested by the run are ignored; out-of-range
+  features on requested contigs fail with the source path and line
+- `--genetic-code N` overrides annotation `transl_table` metadata; `0`
+  (default) uses the annotation table, otherwise table 1. Supported tables are
+  1, 2, 3, 4, 5, 11, 12, 13, 21, and 23.
+
+Output columns (24 tab-separated fields):
+
+```text
+record_type	read_id	region	chrom	pos	ref	alt	event	read_strand	mapq	cigar	gene_id	gene_name	transcript_id	cds_id	strand	cds_position	codon_position	codon_ref	codon_alt	aa_ref	aa_alt	aa_change	consequence
+```
+
+Two record types are emitted:
+
+- `variant`: one read variant × one overlapping annotation. For variants in a
+  CDS, codon and amino-acid fields describe the combined read-haplotype
+  context; variants overlapping no CDS are retained as `noncoding` (within a
+  gene/transcript feature) or `intergenic`.
+- `read_cds`: one read × one overlapping CDS that had at least one variant,
+  summarizing the combined final protein change. `pos`, `ref`, `alt`, `event`,
+  and codon fields are empty.
+
+`aa_change` notation:
+
+- substitution: `D614G`; synonymous: `D614=`
+- stop gain: `Q614*`; stop loss: `*614Q`
+- in-frame deletion/insertion: `10_11del`, `10_11insAA`
+- frameshift: `10fs`
+- multiple changes in one `read_cds` row: semicolon-separated
+
+Consequence values: `synonymous`, `missense`, `nonsense`, `start_lost`,
+`stop_lost`, `inframe_insertion`, `inframe_deletion`, `frameshift`,
+`noncoding`, `intergenic`, `complex`, `unknown`.
+
+Rows are deterministic: requested region order, read order, variant detail
+rows in CIGAR order with overlapping annotations sorted by start, transcript
+ID, and CDS ID, then `read_cds` summaries in the same annotation order.
+Annotation works with `--vcf` (variants are extracted once and shared) and
+with `--msa`; it never changes stdout, MSA FASTA, or VCF bytes. Annotation
+TSV is always plain text even when `--colorize-snp-indel 1` colorizes stdout.
+
+Validation and output safety:
+
+- `--annotation` and `--annotation-out` must be supplied together
+- `--annotation-out -` is rejected
+- `--annotation-out` must not overwrite the BAM/CRAM, reference FASTA,
+  annotation input, or `--vcf` path
+- output uses a temporary file and atomic rename on success; failures remove
+  the temporary file
+- invalid formats, unsupported genetic codes, and malformed annotations fail
+  with `error:` before any alignment stdout or annotation output is written
+
 ### MSA format
 
 `--msa` emits aligned FASTA and suppresses pairwise TSV output.
@@ -346,6 +441,10 @@ soft-clip characters are normalized to `--gap-char`.
 | `--boundary-char CHAR` | Outside-read character |
 | `--softclip-char CHAR` | Soft-clip character |
 | `--vcf PATH` | Write per-read variant records to a VCF file |
+| `--annotation PATH` | GFF3, GTF, or GenBank annotation input; requires `--annotation-out` |
+| `--annotation-out PATH` | Write per-read variant annotation TSV; requires `--annotation` |
+| `--annotation-format auto\|gff3\|gtf\|genbank` | Annotation input format (default `auto`) |
+| `--genetic-code N` | Override NCBI genetic code table; `0` uses annotation or table 1 |
 | `--measure-run-time 0\|1` | Write timing to stderr |
 | `--help` | Show CLI help |
 | `--version` | Show version |
@@ -359,13 +458,14 @@ span; deletions and `N` skips are counted.
 ```bash
 make build          # build bin/bam2msa
 make spec           # Crystal unit specs
-make test           # specs + demo/regression + 62-case positive + MSA/color/VCF tests
+make test           # specs + demo/regression + 62-case positive + MSA/color/VCF/annotation tests
 make positive       # all 292 positive cases
 make msa-test       # global MSA CLI tests
 make color-test     # color/pipe/cut tests
 make vcf-test       # per-read VCF tests against synthetic expected VCFs
+make annotation-test # GFF3/GTF/GenBank annotation integration tests
 make vcf-gofasta-test # optional gofasta VCF cross-check (requires gofasta)
-make release-check  # specs + MSA/color/VCF tests + 292 positive cases + timing
+make release-check  # specs + MSA/color/VCF/annotation tests + 292 positive cases + timing
 make bench          # single-read benchmarks
 make core-bench     # same-SAM core throughput benchmark
 ```
@@ -410,6 +510,10 @@ environment.
   sequence-aware alignment of insertion sequences.
 - No consensus row in MSA output.
 - No allele-frequency table.
+- Annotation does not implement splice-site, UTR, intron, upstream/downstream,
+  or VEP-style consequences; it does not select a canonical transcript or
+  emit genotype/cohort VCF sample columns or annotation tracks in pairwise/MSA
+  views. Conflicting edits within one read are reported as `complex`.
 - No global MSA across multiple regions; each region is independent.
 - No WASM/Web UI or Rust rewrite.
 - No native Windows release yet.
@@ -426,8 +530,8 @@ GitHub Actions builds and tests four targets:
 - macOS x86_64
 - macOS arm64
 
-Every target runs the full 292-case positive suite, Crystal specs, and MSA
-tests. On a `v*` tag, a draft GitHub Release is created with archives and
+Every target runs the full 292-case positive suite, Crystal specs, and
+MSA/VCF/annotation tests. On a `v*` tag, a draft GitHub Release is created with archives and
 `SHA256SUMS`. The release is published manually after inspection.
 
 ## Attribution

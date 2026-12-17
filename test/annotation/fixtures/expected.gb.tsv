@@ -1,0 +1,3 @@
+record_type	read_id	region	chrom	pos	ref	alt	event	read_strand	mapq	cigar	gene_id	gene_name	transcript_id	cds_id	strand	cds_position	codon_position	codon_ref	codon_alt	aa_ref	aa_alt	aa_change	consequence
+variant	r1	chr1:1-200	chr1	1	C	A	SNP	+	60	100X	gene1	GeneOne	tx1	cds1	+	1	1	CCC	ACC	P	T	P1T	missense
+read_cds	r1	chr1:1-200	chr1					+	60	100X	gene1	GeneOne	tx1	cds1	+							P1T	missense

@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.0] - 2026-12-17
+
+### Added
+
+- Added optional per-read variant annotation via `--annotation PATH` and `--annotation-out PATH`, supporting GFF3, GTF, and GenBank inputs (`--annotation-format auto|gff3|gtf|genbank`).
+- Added per-variant detail rows and per-read `read_cds` protein-change summaries with codon-level consequence classification and NCBI genetic-code selection (`--genetic-code N`).
+- Added annotation TSV atomic writer integration and CLI coverage for annotation formats, `--vcf`/`--msa` combinations, ANSI cleanliness, invalid flags, and overwrite protection (`make annotation-test`).
+
+### Changed
+
+- Existing pairwise TSV, `--msa`, and `--vcf` output are unchanged when annotation is not enabled. Annotation output is opt-in and remains plain TSV even with `--colorize-snp-indel 1`.
+
+### Tests
+
+- Added `test/annotation.sh` and GFF3/GTF/GenBank fixtures covering expected annotation output, stdout/MSA/VCF parity, explicit format and genetic-code flags, and preflight failures.
+- Added `annotation-test` to `make test` and `make release-check`.
+
 ## [0.8.0] - 2026-12-10
 
 ### Added

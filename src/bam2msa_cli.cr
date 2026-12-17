@@ -5,6 +5,8 @@ require "./region"
 require "./cigar"
 require "./global_msa"
 require "./vcf"
+require "./annotation"
+require "./variant_annotation"
 
 MISMATCH_COLOR  = :red
 DELETION_COLOR  = :blue
@@ -50,8 +52,20 @@ class Bam2Msa < Admiral::Command
   define_flag vcf : String,
     default: "",
     description: "write per-read SNP/insertion/deletion records to this VCF file; stdout output is unchanged"
+  define_flag annotation : String,
+    default: "",
+    description: "GFF3, GTF, or GenBank annotation input"
+  define_flag annotation_out : String,
+    default: "",
+    description: "write per-read variant annotation TSV to this file"
+  define_flag annotation_format : String,
+    default: "auto",
+    description: "annotation format: auto, gff3, gtf, or genbank"
+  define_flag genetic_code : Int32,
+    default: 0_i32,
+    description: "override NCBI genetic code table; 0 uses annotation or table 1"
   define_help description: "convert bam to msa format for alignment file"
-  define_version "0.8.0"
+  define_version "0.9.0"
 
   def run
     STDOUT.flush_on_newline = false
@@ -94,21 +108,72 @@ class Bam2Msa < Admiral::Command
       end
     end
 
+    annotation_path = flags.annotation
+    annotation_out = flags.annotation_out
+    if annotation_path.empty? != annotation_out.empty?
+      raise "error: --annotation and --annotation-out must be provided together"
+    end
+    annotation_enabled = !annotation_path.empty?
+    annotation_format = flags.annotation_format.downcase
+    unless ["auto", "gff3", "gtf", "genbank"].includes?(annotation_format)
+      raise "error: --annotation-format must be auto, gff3, gtf, or genbank"
+    end
+    if annotation_path == "-"
+      raise "error: --annotation requires a file path, not -"
+    end
+    if annotation_out == "-"
+      raise "error: --annotation-out requires a file path, not -"
+    end
+    genetic_code = flags.genetic_code
+    if genetic_code != 0
+      GeneticCode.validate!(genetic_code)
+    end
+    genetic_code_override = genetic_code == 0 ? nil : genetic_code
+    if annotation_enabled
+      annotation_out_abs = File.expand_path(annotation_out)
+      if bam != "STDIN" && annotation_out_abs == File.expand_path(bam)
+        raise "error: --annotation-out path must not overwrite the BAM/CRAM input"
+      end
+      if annotation_out_abs == File.expand_path(arguments.ref)
+        raise "error: --annotation-out path must not overwrite the reference FASTA"
+      end
+      if annotation_out_abs == File.expand_path(annotation_path)
+        raise "error: --annotation-out path must not overwrite the annotation input"
+      end
+      unless vcf_path.empty?
+        if annotation_out_abs == File.expand_path(vcf_path)
+          raise "error: --annotation-out path must not overwrite the --vcf output path"
+        end
+      end
+    end
+
     ref_names = regions.map(&.ref).uniq
     t0 = Time.monotonic
     ref = read_fasta(arguments.ref, chrs: ref_names)
     validate_regions(regions, ref)
     validate_bam_reference(bam, ref, regions)
-    vcf_writer = nil.as(Vcf::Writer?)
-    unless vcf_path.empty?
-      vcf_writer = Vcf::Writer.new(vcf_path, ref, regions)
+    annotation_model = nil.as(GeneAnnotation::Model?)
+    if annotation_enabled
+      annotation_model = GeneAnnotation.load(annotation_path, annotation_format, ref, genetic_code_override)
+    end
+    annotator = nil.as(VariantAnnotation::Annotator?)
+    if model = annotation_model
+      annotator = VariantAnnotation::Annotator.new(model, genetic_code_override)
     end
     if flags.measure_run_time >= 1
       STDERR.puts "## read_fasta cost #{Time.monotonic - t0}"
     end
 
+    vcf_writer = nil.as(Vcf::Writer?)
+    annotation_writer = nil.as(VariantAnnotation::Writer?)
     t1 = Time.monotonic
     begin
+      unless vcf_path.empty?
+        vcf_writer = Vcf::Writer.new(vcf_path, ref, regions)
+      end
+      if annotation_enabled
+        annotation_writer = VariantAnnotation::Writer.new(annotation_out)
+      end
       regions.each do |region|
         convert_bam2msa(
           bam,
@@ -123,13 +188,21 @@ class Bam2Msa < Admiral::Command
           flags.colorize_snp_indel,
           flags.output_format,
           flags.msa,
-          vcf_writer
+          vcf_writer,
+          annotator,
+          annotation_writer
         )
       end
       if writer = vcf_writer
         writer.finish
       end
+      if writer = annotation_writer
+        writer.finish
+      end
     rescue ex
+      if writer = annotation_writer
+        writer.abort
+      end
       if writer = vcf_writer
         writer.abort
       end
@@ -210,6 +283,8 @@ class Bam2Msa < Admiral::Command
     output_format : Int32,
     msa_mode : Bool,
     vcf_writer : Vcf::Writer?,
+    annotator : VariantAnnotation::Annotator?,
+    annotation_writer : VariantAnnotation::Writer?,
   )
     first_row = true
     msa_builder = if msa_mode
@@ -250,7 +325,9 @@ class Bam2Msa < Admiral::Command
             colorize_snp_indel,
             output_format,
             first_row,
-            vcf_writer
+            vcf_writer,
+            annotator,
+            annotation_writer
           )
         end
       end
@@ -274,7 +351,9 @@ class Bam2Msa < Admiral::Command
           colorize_snp_indel,
           output_format,
           first_row,
-          vcf_writer
+          vcf_writer,
+          annotator,
+          annotation_writer
         )
       end
     end
@@ -298,6 +377,8 @@ class Bam2Msa < Admiral::Command
     output_format : Int32,
     first_row : Bool,
     vcf_writer : Vcf::Writer?,
+    annotator : VariantAnnotation::Annotator?,
+    annotation_writer : VariantAnnotation::Writer?,
   ) : Bool
     if builder = msa_builder
       collect_msa_line(
@@ -310,7 +391,9 @@ class Bam2Msa < Admiral::Command
         gap_char,
         boundary_char,
         softclip_char,
-        vcf_writer
+        vcf_writer,
+        annotator,
+        annotation_writer
       )
       return first_row
     end
@@ -327,7 +410,9 @@ class Bam2Msa < Admiral::Command
       colorize_snp_indel,
       output_format,
       first_row,
-      vcf_writer
+      vcf_writer,
+      annotator,
+      annotation_writer
     )
   end
 
@@ -342,6 +427,8 @@ class Bam2Msa < Admiral::Command
     boundary_char : Char,
     softclip_char : Char,
     vcf_writer : Vcf::Writer?,
+    annotator : VariantAnnotation::Annotator?,
+    annotation_writer : VariantAnnotation::Writer?,
   ) : Nil
     msa = bam2msa_oneline(
       line,
@@ -354,7 +441,9 @@ class Bam2Msa < Admiral::Command
       softclip_char,
       0,
       true,
-      vcf_writer
+      vcf_writer,
+      annotator,
+      annotation_writer
     )
     return if msa.nil?
     builder.add(msa.query, msa.ref_msa, msa.query_msa, boundary_char, softclip_char)
@@ -385,7 +474,7 @@ class Bam2Msa < Admiral::Command
     end
   end
 
-  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool, vcf_writer : Vcf::Writer? = nil) : Bool
+  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil) : Bool
     return first_row if line.empty?
     msa = bam2msa_oneline(
       line,
@@ -398,7 +487,9 @@ class Bam2Msa < Admiral::Command
       softclip_char,
       colorize_snp_indel,
       false,
-      vcf_writer
+      vcf_writer,
+      annotator,
+      annotation_writer
     )
     return first_row if msa.nil?
 
@@ -419,7 +510,7 @@ class Bam2Msa < Admiral::Command
     false
   end
 
-  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false, vcf_writer : Vcf::Writer? = nil) : MSA?
+  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil) : MSA?
     arr = line.split('\t')
     return nil if arr.size < 11
 
@@ -614,9 +705,22 @@ class Bam2Msa < Admiral::Command
       read_align_start = cigar.head_hard_clip + cigar.head_soft_clip + 1
       read_align_end = read_length - cigar.tail_hard_clip - cigar.tail_soft_clip
     end
-    if writer = vcf_writer
-      Vcf.extract(cigar, query_seq, ref_seq, pos, region, rflag, mapq, query_id, raw_cigar).each do |variant|
-        writer.write(variant)
+    if vcf_writer || annotation_writer
+      variants = Vcf.extract(cigar, query_seq, ref_seq, pos, region, rflag, mapq, query_id, raw_cigar)
+      if writer = vcf_writer
+        variants.each do |variant|
+          writer.write(variant)
+        end
+      end
+      if ann_writer = annotation_writer
+        if ann = annotator
+          meta = VariantAnnotation::ReadMeta.new(
+            query_id, region.to_s, region.ref, strand, mapq, raw_cigar
+          )
+          ann.annotate(meta, variants).each do |row|
+            ann_writer.write(row)
+          end
+        end
       end
     end
     MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, pos, ref_align_end, cigar.head_soft_clip, cigar.tail_soft_clip, read_align_start, read_align_end, read_length, gap_char, boundary_char, softclip_char, colorize_snp_indel)

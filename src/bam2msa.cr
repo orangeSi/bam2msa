@@ -10,6 +10,10 @@ VALUE_FLAGS = [
   "--gap-char",
   "--boundary-char",
   "--softclip-char",
+  "--annotation",
+  "--annotation-out",
+  "--annotation-format",
+  "--genetic-code",
 ]
 
 # Reject a positional "-" before Admiral can turn it into a nil argument.

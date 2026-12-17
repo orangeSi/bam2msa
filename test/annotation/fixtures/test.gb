@@ -1,0 +1,13 @@
+LOCUS       chr1                     200 bp    DNA     linear   UNK
+FEATURES             Location/Qualifiers
+     gene            1..50
+                     /gene="GeneOne"
+                     /locus_tag="gene1"
+     CDS             1..50
+                     /gene="GeneOne"
+                     /locus_tag="gene1"
+                     /transcript_id="tx1"
+                     /protein_id="cds1"
+                     /transl_table=1
+ORIGIN
+//
