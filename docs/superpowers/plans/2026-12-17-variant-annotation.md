@@ -59,7 +59,7 @@ describe GeneticCode do
 
   it "honors frame offsets and incomplete codons" do
     GeneticCode.translate(1, "AATGTTTTAA", 1).should eq("MF*")
-    GeneticCode.translate(1, "ATGTT").should eq("MF")
+    GeneticCode.translate(1, "ATGTT").should eq("M")
   end
 
   it "returns X for ambiguous codons" do
@@ -207,8 +207,8 @@ chr1	src	CDS	10	12	.	-	0	ID=cds2;Parent=tx2
     model = GeneAnnotation.load(path, "gff3", {"chr1" => "ATGAAAGGGTTT"})
     cds = model.cds_models[0]
     cds.segments.map(&.start).should eq([10, 1])
-    cds.reference_cds.should eq("AAACCCTTT")
-    cds.reference_protein.should eq("KPF")
+    cds.reference_cds.should eq("AAATTTCAT")
+    cds.reference_protein.should eq("KFH")
   ensure
     FileUtils.rm_rf(dir) if dir
   end
