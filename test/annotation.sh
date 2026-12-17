@@ -163,6 +163,56 @@ fi
 [ ! -s "$TMP/overwrite-vcf.out" ] || { echo "FAIL: stdout written before VCF overwrite error" >&2; exit 1; }
 grep -q "error:" "$TMP/overwrite-vcf.err"
 
+# --vcf must not overwrite the annotation input.
+if "$BIN" "$REF" "$BAM" "$REGION" \
+    --annotation "$TMP/input.gff3" \
+    --annotation-out "$TMP/safe.tsv" \
+    --vcf "$TMP/input.gff3" \
+    > "$TMP/vcf-overwrite-annotation.out" 2> "$TMP/vcf-overwrite-annotation.err"; then
+  echo "FAIL: --vcf accepted annotation input path" >&2
+  exit 1
+fi
+cmp "$FIXTURES/test.gff3" "$TMP/input.gff3"
+[ ! -e "$TMP/safe.tsv" ] || { echo "FAIL: annotation output created despite VCF overwrite error" >&2; exit 1; }
+[ ! -s "$TMP/vcf-overwrite-annotation.out" ] || { echo "FAIL: stdout written before VCF overwrite annotation error" >&2; exit 1; }
+grep -q "error:" "$TMP/vcf-overwrite-annotation.err"
+
+# Malformed annotation fails cleanly without stdout, output, or temp files.
+printf '##gff-version 3\nchr1\ttest\tCDS\tnotanint\t50\t.\t+\t0\tID=cds1\n' > "$TMP/malformed.gff3"
+if "$BIN" "$REF" "$BAM" "$REGION" \
+    --annotation "$TMP/malformed.gff3" \
+    --annotation-out "$TMP/malformed.tsv" \
+    > "$TMP/malformed.out" 2> "$TMP/malformed.err"; then
+  echo "FAIL: malformed annotation accepted" >&2
+  exit 1
+fi
+[ ! -e "$TMP/malformed.tsv" ] || { echo "FAIL: annotation output created for malformed annotation" >&2; exit 1; }
+if ls "$TMP"/malformed.tsv.tmp.* >/dev/null 2>&1; then
+  echo "FAIL: annotation temp file leaked after malformed annotation" >&2
+  exit 1
+fi
+[ ! -s "$TMP/malformed.out" ] || { echo "FAIL: stdout written before malformed annotation error" >&2; exit 1; }
+grep -q "error:" "$TMP/malformed.err"
+
+# Explicit --genetic-code overrides annotation transl_table metadata.
+sed 's/ID=cds1;Parent=tx1/ID=cds1;Parent=tx1;transl_table=99/' "$FIXTURES/test.gff3" > "$TMP/override.gff3"
+if "$BIN" "$REF" "$BAM" "$REGION" \
+    --annotation "$TMP/override.gff3" \
+    --annotation-out "$TMP/override-required.tsv" \
+    > "$TMP/override-required.out" 2> "$TMP/override-required.err"; then
+  echo "FAIL: unsupported annotation transl_table accepted without override" >&2
+  exit 1
+fi
+[ ! -e "$TMP/override-required.tsv" ] || { echo "FAIL: annotation output created for unsupported transl_table" >&2; exit 1; }
+grep -q "error:" "$TMP/override-required.err"
+"$BIN" "$REF" "$BAM" "$REGION" \
+  --annotation "$TMP/override.gff3" \
+  --genetic-code 11 \
+  --annotation-out "$TMP/override.tsv" \
+  > "$TMP/override.out"
+cmp "$FIXTURES/expected.gff3.tsv" "$TMP/override.tsv"
+cmp "$TMP/plain.out" "$TMP/override.out"
+
 # Invalid annotation format and genetic code fail with error: before output.
 if "$BIN" "$REF" "$BAM" "$REGION" \
     --annotation "$FIXTURES/test.gff3" \

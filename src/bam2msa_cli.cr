@@ -141,7 +141,11 @@ class Bam2Msa < Admiral::Command
         raise "error: --annotation-out path must not overwrite the annotation input"
       end
       unless vcf_path.empty?
-        if annotation_out_abs == File.expand_path(vcf_path)
+        vcf_abs = File.expand_path(vcf_path)
+        if vcf_abs == File.expand_path(annotation_path)
+          raise "error: --vcf path must not overwrite the annotation input"
+        end
+        if annotation_out_abs == vcf_abs
           raise "error: --annotation-out path must not overwrite the --vcf output path"
         end
       end
@@ -152,6 +156,9 @@ class Bam2Msa < Admiral::Command
     ref = read_fasta(arguments.ref, chrs: ref_names)
     validate_regions(regions, ref)
     validate_bam_reference(bam, ref, regions)
+    if flags.measure_run_time >= 1
+      STDERR.puts "## read_fasta cost #{Time.monotonic - t0}"
+    end
     annotation_model = nil.as(GeneAnnotation::Model?)
     if annotation_enabled
       annotation_model = GeneAnnotation.load(annotation_path, annotation_format, ref, genetic_code_override)
@@ -159,9 +166,6 @@ class Bam2Msa < Admiral::Command
     annotator = nil.as(VariantAnnotation::Annotator?)
     if model = annotation_model
       annotator = VariantAnnotation::Annotator.new(model, genetic_code_override)
-    end
-    if flags.measure_run_time >= 1
-      STDERR.puts "## read_fasta cost #{Time.monotonic - t0}"
     end
 
     vcf_writer = nil.as(Vcf::Writer?)
