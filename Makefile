@@ -4,7 +4,7 @@ CRYSTAL_CACHE_DIR ?= /tmp/bam2msa-crystal-cache
 BIN ?= bin/bam2msa
 GOFASTA ?=
 
-.PHONY: build spec test msa-test color-test vcf-test annotation-test vcf-gofasta-test positive release-check bench core-bench clean
+.PHONY: build spec test msa-test color-test vcf-test annotation-test vcf-gofasta-test annotation-gofasta-test positive release-check bench core-bench clean
 
 build:
 	mkdir -p $(dir $(BIN)) $(CRYSTAL_CACHE_DIR)
@@ -47,6 +47,9 @@ annotation-test: build
 
 vcf-gofasta-test: build
 	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(if $(GOFASTA),$(GOFASTA),gofasta)" python3 test/vcf_gofasta.py
+
+annotation-gofasta-test: build
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(if $(GOFASTA),$(GOFASTA),gofasta)" python3 test/annotation_gofasta.py
 
 positive: build
 	python3 test/positive/check_coverage.py
