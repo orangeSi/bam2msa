@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = Path(os.environ.get("BAM2MSA", ROOT / "bin/bam2msa"))
 GOFASTA = os.environ.get("GOFASTA", "gofasta")
 
-if shutil.which(GOFASTA) is None and not Path(GOFASTA).is_file():
-    print(f"SKIP: gofasta not found: {GOFASTA}")
+if shutil.which(GOFASTA) is None:
+    print(f"SKIP: gofasta not found or not executable: {GOFASTA}")
     raise SystemExit(0)
 if shutil.which("samtools") is None:
     print("SKIP: samtools not found")

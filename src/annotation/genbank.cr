@@ -184,6 +184,9 @@ module GeneAnnotation
     def self.parse(path : String, refs : Hash(String, String),
                    genetic_code_override : Int32? = nil) : Model
       raw = read_features(path)
+      if raw.empty?
+        raise "error: #{path}: empty GenBank annotation file"
+      end
       cds_models = [] of CdsModel
       regions = [] of RegionFeature
 

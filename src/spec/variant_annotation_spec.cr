@@ -257,6 +257,44 @@ describe VariantAnnotation do
     summary.consequence.should eq("nonsense")
   end
 
+  it "reports start_lost, nonsense, and stop_lost for in-frame indels on both strands" do
+    plus_cds = test_cds([GeneAnnotation::Segment.new(1, 12, 0)], "ATGAAATTTTAA")
+    plus_annotator = VariantAnnotation::Annotator.new(test_model([plus_cds]), nil)
+
+    # Start-codon deletion and insertion, stop-codon deletion and insertion on + strand.
+    {
+      {test_del(1, "ATGA", "A", "right"), "start_lost"},
+      {test_ins(1, "A", "CCCA", "right"), "start_lost"},
+      {test_del(9, "TTAA", "T", "left"), "stop_lost"},
+      {test_ins(3, "G", "GTAA", "left"), "nonsense"},
+    }.each do |variant, expected|
+      rows = plus_annotator.annotate(test_meta, [variant])
+      detail = variant_rows(rows)[0]
+      detail.consequence.should eq(expected)
+      summary = read_cds_rows(rows)[0]
+      summary.consequence.should eq(expected)
+    end
+
+    minus_genomic = "TTAAAATTTCAT"
+    minus_cds = test_cds([GeneAnnotation::Segment.new(1, 12, 0)], minus_genomic, strand: "-")
+    minus_cds.reference_cds.should eq("ATGAAATTTTAA")
+    minus_annotator = VariantAnnotation::Annotator.new(test_model([minus_cds]), nil)
+
+    # Start-codon deletion and insertion, stop-codon deletion and insertion on - strand.
+    {
+      {test_del(9, "TCAT", "T", "left"), "start_lost"},
+      {test_ins(12, "T", "TTTT", "left"), "start_lost"},
+      {test_del(1, "TTAA", "A", "right"), "stop_lost"},
+      {test_ins(9, "T", "TTTA", "left"), "nonsense"},
+    }.each do |variant, expected|
+      rows = minus_annotator.annotate(test_meta, [variant])
+      detail = variant_rows(rows)[0]
+      detail.consequence.should eq(expected)
+      summary = read_cds_rows(rows)[0]
+      summary.consequence.should eq(expected)
+    end
+  end
+
   it "reports frameshift for one-base insertions and deletions without downstream AAs" do
     cds = test_cds([GeneAnnotation::Segment.new(1, 9, 0)], "ATGAAATTT")
     annotator = VariantAnnotation::Annotator.new(test_model([cds]), nil)
@@ -437,7 +475,7 @@ describe VariantAnnotation do
 
     row = VariantAnnotation::Row.new(
       "variant", "r1", "chr1:1-9", "chr1", "4", "A", "G", "SNP", "+", "60",
-      "9M", "gene1", "Gene\tName\nX", "tx1", "cds1", "+", "4", "2", "AAA", "GAA",
+      "9M", "gene1", "Gene\tName\nX\e[31m\u0007", "tx1", "cds1", "+", "4", "2", "AAA", "GAA",
       "K", "E", "K2E", "missense"
     )
     writer.write(row)
@@ -455,7 +493,7 @@ describe VariantAnnotation do
     ])
     fields = lines[1].split('\t')
     fields.size.should eq(24)
-    fields[12].should eq("Gene Name X")
+    fields[12].should eq("Gene Name X [31m ")
 
     abort_path = File.join(dir, "abort.tsv")
     abort_tmp = "#{abort_path}.tmp.#{Process.pid}"

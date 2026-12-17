@@ -122,6 +122,30 @@ describe GeneAnnotation do
     FileUtils.rm_rf(dir) if dir
   end
 
+  it "rejects empty GenBank annotation files and recognizes .gbff" do
+    dir = File.join(Dir.tempdir, "bam2msa-annotation-genbank-empty-#{Process.pid}")
+    Dir.mkdir_p(dir)
+
+    empty = File.join(dir, "empty.gbff")
+    File.write(empty, "")
+    GeneAnnotation.detect_format(empty).should eq("genbank")
+    ex = expect_raises(Exception) do
+      GeneAnnotation.load(empty, "auto", {"TEST" => "ATGAAA"})
+    end
+    message = ex.message.not_nil!
+    message.should contain("#{empty}:")
+    message.should contain("empty GenBank annotation file")
+
+    no_features = File.join(dir, "no_features.gb")
+    File.write(no_features, "LOCUS       TEST                     6 bp    DNA     linear   UNK\nFEATURES             Location/Qualifiers\nORIGIN\n//\n")
+    ex2 = expect_raises(Exception) do
+      GeneAnnotation.load(no_features, "genbank", {"TEST" => "ATGAAA"})
+    end
+    ex2.message.not_nil!.should contain("empty GenBank annotation file")
+  ensure
+    FileUtils.rm_rf(dir) if dir
+  end
+
   it "auto-detects GenBank, GFF3, and GTF files" do
     dir = File.join(Dir.tempdir, "bam2msa-annotation-auto-#{Process.pid}")
     Dir.mkdir_p(dir)

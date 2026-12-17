@@ -95,7 +95,7 @@ module GeneAnnotation
     case format.downcase
     when "gff3" then Gff.parse(path, refs, genetic_code_override, gff3: true)
     when "gtf"  then Gff.parse(path, refs, genetic_code_override, gff3: false)
-    when "genbank", "gb", "gbk" then Genbank.parse(path, refs, genetic_code_override)
+    when "genbank", "gb", "gbk", "gbff" then Genbank.parse(path, refs, genetic_code_override)
     when "auto"
       format = detect_format(path)
       load(path, format, refs, genetic_code_override)
@@ -144,7 +144,7 @@ module GeneAnnotation
       "gff3"
     when ".gtf"
       "gtf"
-    when ".gb", ".gbk", ".genbank"
+    when ".gb", ".gbk", ".gbff", ".genbank"
       "genbank"
     else
       raise "error: cannot detect annotation format; pass --annotation-format"

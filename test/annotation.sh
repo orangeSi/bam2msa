@@ -32,6 +32,21 @@ for format in gff3 gtf gb; do
   cmp "$TMP/plain.out" "$TMP/stdout.$format"
 done
 
+# Multiple requested regions emit annotation rows in requested region order.
+MULTI_BAM="$FIXTURES/multi_region.bam"
+"$BIN" "$REF" "$MULTI_BAM" "chr2:1-30,chr1:1-30" \
+  --annotation "$FIXTURES/multi_region.gff3" \
+  --annotation-out "$TMP/multi-region.tsv" \
+  > "$TMP/multi-region.out"
+cmp "$FIXTURES/expected.multi_region.tsv" "$TMP/multi-region.tsv"
+
+# Overlapping CDS/transcript annotations emit per-CDS detail and read_cds rows.
+"$BIN" "$REF" "$BAM" "$REGION" \
+  --annotation "$FIXTURES/overlapping.gff3" \
+  --annotation-out "$TMP/overlapping.tsv" \
+  > "$TMP/overlapping.out"
+cmp "$FIXTURES/expected.overlapping.tsv" "$TMP/overlapping.tsv"
+
 # Explicit format selection works even without a recognized extension.
 cp "$FIXTURES/test.gff3" "$TMP/annotation.input"
 "$BIN" "$REF" "$BAM" "$REGION" \

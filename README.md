@@ -309,8 +309,8 @@ Annotation is opt-in and requires both flags. Supported inputs:
 - `--annotation-format auto|gff3|gtf|genbank` (default `auto`)
 - `auto` detects GenBank via `LOCUS`/`FEATURES`, GFF3 via `##gff-version 3`
   and `ID=`/`Parent=`, and GTF via `gene_id "..."`/`transcript_id "..."`, with
-  filename-extension fallback; ambiguous GFF3/GTF input requires an explicit
-  format
+  filename-extension fallback (GenBank extensions include `.gb`, `.gbk`, and
+  `.gbff`); ambiguous GFF3/GTF input requires an explicit format
 - GFF3/GTF input supports `CDS`, `gene`, and `mRNA`/`transcript` features,
   including split CDS segments and negative-strand CDS
 - GenBank input supports `LOCUS`, `FEATURES`, `CDS` locations (`join`,
@@ -348,6 +348,13 @@ Two record types are emitted:
 Consequence values: `synonymous`, `missense`, `nonsense`, `start_lost`,
 `stop_lost`, `inframe_insertion`, `inframe_deletion`, `frameshift`,
 `noncoding`, `intergenic`, `complex`, `unknown`.
+
+In-frame indel `variant` rows report `start_lost`, `nonsense`, or `stop_lost`
+when that indel itself accounts for the start/stop codon effect, matching the
+`read_cds` summary. When an independent edit causes the start/stop effect (for
+example a stop-loss SNP alongside an upstream in-frame deletion), the indel
+detail remains `inframe_deletion` or `inframe_insertion` while the combined
+`read_cds` row carries the start/stop consequence.
 
 Rows are deterministic: requested region order, read order, variant detail
 rows in CIGAR order with overlapping annotations sorted by start, transcript

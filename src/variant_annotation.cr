@@ -229,41 +229,7 @@ module VariantAnnotation
 
       ref_protein = GeneticCode.translate(@table, @ref_cds, @phase)
       mut_protein = GeneticCode.translate(@table, mut_cds, @phase)
-
-      start_lost = !ref_protein.empty? && ref_protein[0] == 'M' &&
-                   (mut_protein.empty? || mut_protein[0] != 'M')
-
-      ref_stop_index = ref_protein.index('*')
-      mut_stop_index = mut_protein.index('*')
-      expected_stop_index = ref_stop_index || 0
-      stop_lost = false
-      if ref_stop_index
-        stop_start = @phase + ref_stop_index * 3
-        expected_stop_offset = mutated_reference_boundary(stop_start, mapped)
-        expected_stop_index = expected_stop_offset >= @phase ? (expected_stop_offset - @phase) // 3 : 0
-        mutated_stop_codon =
-          if expected_stop_offset >= 0 && expected_stop_offset + 3 <= mut_cds.size
-            mut_cds[expected_stop_offset, 3]
-          else
-            ""
-          end
-        mutated_stop_aa =
-          if mutated_stop_codon.size == 3
-            translate_codon_string(mutated_stop_codon)
-          else
-            nil
-          end
-        stop_lost = mutated_stop_aa.nil? || (mutated_stop_aa != '*' && mutated_stop_aa != 'X')
-      end
-
-      nonsense = false
-      if mut_stop_index
-        if ref_stop_index
-          nonsense = mut_stop_index < expected_stop_index
-        else
-          nonsense = true
-        end
-      end
+      start_lost, stop_lost, nonsense = start_stop_flags(mapped, mut_cds, ref_protein, mut_protein)
 
       has_inframe_ins = mapped.any? { |m| m.kind == "INS" && m.delta != 0 && m.delta % 3 == 0 }
       has_inframe_del = mapped.any? { |m| m.kind == "DEL" && m.delta != 0 && m.delta % 3 == 0 }
@@ -280,6 +246,14 @@ module VariantAnnotation
           end
         when "DEL", "INS"
           detail = build_indel_detail(m)
+          if override = indel_start_stop_consequence(m, ref_protein)
+            detail = Detail.new(
+              detail.cds_position, detail.codon_position,
+              detail.codon_ref, detail.codon_alt,
+              detail.aa_ref, detail.aa_alt,
+              detail.aa_change, override
+            )
+          end
           details[m.index] = detail
           if m.inserted_seq.includes?('N') || m.deleted_seq.includes?('N')
             ambiguous = true
@@ -331,6 +305,63 @@ module VariantAnnotation
       aa_change = "unknown" if consequence == "unknown" && aa_change.empty?
 
       CdsAnalysis.new(consequence, aa_change, details)
+    end
+
+    private def start_stop_flags(mapped : Array(MappedEdit), mut_cds : String,
+                                 ref_protein : String, mut_protein : String) : Tuple(Bool, Bool, Bool)
+      start_lost = !ref_protein.empty? && ref_protein[0] == 'M' &&
+                   (mut_protein.empty? || mut_protein[0] != 'M')
+
+      ref_stop_index = ref_protein.index('*')
+      mut_stop_index = mut_protein.index('*')
+      expected_stop_index = ref_stop_index || 0
+      stop_lost = false
+      if ref_stop_index
+        stop_start = @phase + ref_stop_index * 3
+        expected_stop_offset = mutated_reference_boundary(stop_start, mapped)
+        expected_stop_index = expected_stop_offset >= @phase ? (expected_stop_offset - @phase) // 3 : 0
+        mutated_stop_codon =
+          if expected_stop_offset >= 0 && expected_stop_offset + 3 <= mut_cds.size
+            mut_cds[expected_stop_offset, 3]
+          else
+            ""
+          end
+        mutated_stop_aa =
+          if mutated_stop_codon.size == 3
+            translate_codon_string(mutated_stop_codon)
+          else
+            nil
+          end
+        stop_lost = mutated_stop_aa.nil? || (mutated_stop_aa != '*' && mutated_stop_aa != 'X')
+      end
+
+      nonsense = false
+      if mut_stop_index
+        if ref_stop_index
+          nonsense = mut_stop_index < expected_stop_index
+        else
+          nonsense = true
+        end
+      end
+      {start_lost, stop_lost, nonsense}
+    end
+
+    private def indel_start_stop_consequence(m : MappedEdit, ref_protein : String) : String?
+      return nil unless (m.kind == "DEL" || m.kind == "INS") && m.delta != 0 && m.delta % 3 == 0
+      single = [m]
+      single_mut_cds, _ = build_mutated(single)
+      single_protein = GeneticCode.translate(@table, single_mut_cds, @phase)
+      single_start_lost, single_stop_lost, single_nonsense =
+        start_stop_flags(single, single_mut_cds, ref_protein, single_protein)
+      if single_nonsense
+        "nonsense"
+      elsif single_start_lost
+        "start_lost"
+      elsif single_stop_lost
+        "stop_lost"
+      else
+        nil
+      end
     end
 
     private def mutated_reference_boundary(ref_boundary : Int32, mapped : Array(MappedEdit)) : Int32
@@ -790,7 +821,16 @@ module VariantAnnotation
     end
 
     private def sanitize(value : String) : String
-      value.gsub("\t", " ").gsub("\n", " ").gsub("\r", " ")
+      out = String::Builder.new
+      value.each_char do |char|
+        code = char.ord
+        if code < 32 || (code >= 127 && code <= 159)
+          out << ' '
+        else
+          out << char
+        end
+      end
+      out.to_s
     end
   end
 end

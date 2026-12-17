@@ -32,6 +32,11 @@ test: build spec
 	else \
 		echo "SKIP: live gofasta parity not requested; vendored gofasta expected outputs are used by test/positive"; \
 	fi
+	@if [ -n "$(GOFASTA)" ] || command -v gofasta >/dev/null 2>&1; then \
+		GOFASTA="$${GOFASTA:-$$(command -v gofasta)}" BAM2MSA=$(abspath $(BIN)) python3 test/annotation_gofasta.py; \
+	else \
+		echo "SKIP: gofasta annotation cross-check not requested"; \
+	fi
 
 msa-test: build
 	BAM2MSA=$(abspath $(BIN)) sh test/msa.sh
