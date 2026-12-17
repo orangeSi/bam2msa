@@ -2,3 +2,5 @@ bin/
 *.fai
 dist/
 raw/
+
+.worktrees/
