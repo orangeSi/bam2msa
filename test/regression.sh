@@ -98,11 +98,14 @@ grep -q 'length' "$TMP/e" || fail "BAM/FASTA mismatch message"
 CHAR_BAM=positive/synthetic/cases/chars_combo_full/sample.bam
 CHAR_REF=positive/synthetic/ref.fa
 "$BIN" "$CHAR_REF" "$CHAR_BAM" chr1:1-200 > "$TMP/chars.out" 2> "$TMP/chars.err"
-grep -q 'read_start' "$TMP/chars.out" || fail "metadata header missing"
-awk -F '\t' '!/^#/ && NF >= 15 {
+grep -q 'ref_align_start' "$TMP/chars.out" || fail "metadata header missing"
+grep -q 'read_align_start' "$TMP/chars.out" || fail "read coordinate header missing"
+! grep -q 'read_start' "$TMP/chars.out" || fail "old read_start metadata header still present"
+awk -F '\t' '!/^#/ && NF >= 18 {
   if (index($2, "~") || index($2, "s")) exit 1
   if (!index($1, "~") || !index($1, "s") || !index($1, "-")) exit 1
   if ($12 != 20 || $13 != 51 || $14 != 3 || $15 != 3) exit 1
+  if ($16 != 4 || $17 != 35 || $18 != 38) exit 1
 }' "$TMP/chars.out" || fail "default boundary/softclip/ref/metadata mismatch"
 
 # 11. CRAM input with a CRAM index

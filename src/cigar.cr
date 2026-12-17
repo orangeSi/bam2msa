@@ -7,6 +7,8 @@ class Cigar
   getter query_span : Int32
   getter head_soft_clip : Int32
   getter tail_soft_clip : Int32
+  getter head_hard_clip : Int32
+  getter tail_hard_clip : Int32
 
   VALID_OPS = "MIDNSHP=X"
 
@@ -16,6 +18,8 @@ class Cigar
     @query_span = 0
     @head_soft_clip = 0
     @tail_soft_clip = 0
+    @head_hard_clip = 0
+    @tail_hard_clip = 0
     parse!
     detect_soft_clips
   end
@@ -60,12 +64,14 @@ class Cigar
   private def detect_soft_clips
     i = 0
     while i < @ops.size && @ops[i].op == 'H'
+      @head_hard_clip += @ops[i].length
       i += 1
     end
     @head_soft_clip = @ops[i].length if i < @ops.size && @ops[i].op == 'S'
 
     j = @ops.size - 1
     while j >= 0 && @ops[j].op == 'H'
+      @tail_hard_clip += @ops[j].length
       j -= 1
     end
     @tail_soft_clip = @ops[j].length if j >= 0 && @ops[j].op == 'S'

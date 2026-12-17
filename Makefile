@@ -4,7 +4,7 @@ CRYSTAL_CACHE_DIR ?= /tmp/bam2msa-crystal-cache
 BIN ?= bin/bam2msa
 GOFASTA ?=
 
-.PHONY: build spec test msa-test positive release-check bench core-bench clean
+.PHONY: build spec test msa-test color-test vcf-test vcf-gofasta-test positive release-check bench core-bench clean
 
 build:
 	mkdir -p $(dir $(BIN)) $(CRYSTAL_CACHE_DIR)
@@ -19,6 +19,13 @@ test: build spec
 	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) POSITIVE_SMALL=1 sh test/positive/run.sh
 	BAM2MSA=$(abspath $(BIN)) sh test/msa.sh
+	BAM2MSA=$(abspath $(BIN)) sh test/colorize.sh
+	BAM2MSA=$(abspath $(BIN)) sh test/vcf.sh
+	@if [ -n "$(GOFASTA)" ] || command -v gofasta >/dev/null 2>&1; then \
+		GOFASTA="$${GOFASTA:-$$(command -v gofasta)}" BAM2MSA=$(abspath $(BIN)) python3 test/vcf_gofasta.py; \
+	else \
+		echo "SKIP: gofasta VCF positive control not requested"; \
+	fi
 	@if [ -n "$(GOFASTA)" ] || command -v gofasta >/dev/null 2>&1; then \
 		GOFASTA="$${GOFASTA:-$$(command -v gofasta)}" BAM2MSA=$(abspath $(BIN)) sh test/gofasta_parity.sh; \
 	else \
@@ -28,11 +35,20 @@ test: build spec
 msa-test: build
 	BAM2MSA=$(abspath $(BIN)) sh test/msa.sh
 
+color-test: build
+	BAM2MSA=$(abspath $(BIN)) sh test/colorize.sh
+
+vcf-test: build
+	BAM2MSA=$(abspath $(BIN)) sh test/vcf.sh
+
+vcf-gofasta-test: build
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(if $(GOFASTA),$(GOFASTA),gofasta)" python3 test/vcf_gofasta.py
+
 positive: build
 	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) sh test/positive/run.sh
 
-release-check: spec positive msa-test
+release-check: spec positive msa-test color-test vcf-test
 	BAM2MSA=$(abspath $(BIN)) python3 test/bench_positive.py --reps 3
 
 bench: build

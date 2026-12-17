@@ -1,6 +1,6 @@
 # bam2msa
 
-**Current version: v0.7.3 (2026-12-10)**
+**Current version: v0.8.0 (2026-12-10)**
 
 `bam2msa` converts a BAM/CRAM alignment file into read-vs-reference alignments
 for a selected genomic region. It supports two output modes:
@@ -12,11 +12,19 @@ for a selected genomic region. It supports two output modes:
 The implementation is written in Crystal and uses `samtools` for BAM/CRAM
 access.
 
-## What changed in v0.7.3
+## What changed in v0.8.0
 
-- Linux release builds now use Crystal's static linking, removing the glibc
-  version requirement from Linux x86_64 and aarch64 binaries.
-- Fixed the release workflow environment expression.
+- Renamed the pairwise metadata columns `read_start` and `read_end` to
+  `ref_align_start` and `ref_align_end` to clarify that they are reference
+  alignment coordinates.
+- Added `read_align_start`, `read_align_end`, and `read_length` metadata columns
+  for the stored query sequence, including hard/soft clip offsets and read orientation.
+- Added `--vcf PATH` per-read SNP/insertion/deletion VCF output and independent
+  synthetic expected VCF validation.
+- `--colorize-snp-indel 1` now forces ANSI colors through pipes and `cut -f`;
+  SNP is red, deletion blue, insertion magenta.
+- Linux release builds use Crystal's static linking, removing the host glibc
+  requirement from Linux x86_64 and aarch64 binaries.
 
 ## Features
 
@@ -119,7 +127,7 @@ Use `--msa` when you want aligned FASTA instead of pairwise TSV.
 ```
 
 `pairs.tsv` contains one read-vs-reference row per accepted read. The default
-format has 15 columns; see [Output](#output).
+format has 18 columns; see [Output](#output).
 
 ### Global MSA with multiple reads and an insertion
 
@@ -198,18 +206,21 @@ STDIN supports exactly one region.
 ### Default format 1
 
 ```text
-#query_msa	ref_msa	consensus_msa	ref_cut_region	query_id	r1_or_r2	read_strand	FLAG_in_Bam	POS_in_Bam	MAPQ	CIGAR	read_start	read_end	softclip_left	softclip_right
+#query_msa	ref_msa	consensus_msa	ref_cut_region	query_id	r1_or_r2	read_strand	FLAG_in_Bam	POS_in_Bam	MAPQ	CIGAR	ref_align_start	ref_align_end	softclip_left	softclip_right	read_align_start	read_align_end	read_length
 ```
 
 The trailing metadata columns are:
 
-- `read_start`: 1-based reference start of the aligned read
-- `read_end`: 1-based inclusive reference end
+- `ref_align_start`: 1-based reference start of the aligned read
+- `ref_align_end`: 1-based inclusive reference end
 - `softclip_left`: leading CIGAR soft-clip length
 - `softclip_right`: trailing CIGAR soft-clip length
+- `read_align_start`: 1-based start of the aligned portion in the read's original 5'-to-3' orientation, including hard/soft clip offsets
+- `read_align_end`: 1-based inclusive end of the aligned portion in the read's original 5'-to-3' orientation, including hard/soft clip offsets
+- `read_length`: original query length, including hard and soft clip lengths
 
-`read_start` and `read_end` describe the full alignment on the reference, not
-the region boundaries.
+`ref_align_start` and `ref_align_end` describe the full alignment on the
+reference, not the region boundaries.
 
 ### Format 2
 
@@ -218,6 +229,48 @@ the region boundaries.
 ```
 
 Format 2 emits a `ref` row followed by `query` rows.
+
+### VCF output
+
+`--vcf PATH` writes per-read variant records to a VCF file while stdout keeps
+the normal pairwise or `--msa` output:
+
+```bash
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 --vcf variants.vcf
+```
+
+Each VCF data row represents one SNP, insertion, or deletion in one read:
+
+- a read with multiple variants produces multiple rows with the same `READ_ID`
+- reads with no variant produce no row
+- records preserve region and BAM read order; they are not coordinate-sorted
+- `D` is emitted as `DEL`; `N` reference skips are not emitted
+- `S`, `H`, and `P` do not produce variant records
+- VCF has no sample columns; read information is in `INFO`:
+  `READ_ID`, `EVENT`, `STRAND`, `MAPQ`, `CIGAR`
+- indels use a left anchor when available; at reference position 1 a right
+  anchor is used
+- `--vcf -` is rejected because stdout is reserved for the alignment output
+- `--vcf` can be combined with `--colorize-snp-indel`; VCF itself stays plain
+
+Example:
+
+```bash
+./bin/bam2msa test/positive/synthetic/ref.fa \
+  test/positive/synthetic/cases/insertion_inside/sample.bam \
+  chr1:1-200 --vcf variants.vcf > /dev/null
+```
+
+For the insertion case, `variants.vcf` contains:
+
+```text
+chr1	10	.	C	CGG	.	PASS	READ_ID=r1;EVENT=INS;STRAND=+;MAPQ=60;CIGAR=10M2I40M
+```
+
+The synthetic positive suite also provides expected per-read VCF files, and
+`make vcf-gofasta-test` cross-checks common records against `gofasta sam variants`.
+`gofasta` intentionally omits some start-boundary indels; those become tracked
+boundary exceptions while all common records must match.
 
 ### MSA format
 
@@ -243,6 +296,32 @@ In MSA mode:
 - Terminal insertions are supported in the final slot.
 - Boundary `~` and soft-clip `s` characters are converted to gaps.
 
+## Colorized pairwise output
+
+Use:
+
+```bash
+./bin/bam2msa ref.fa sample.bam chr1:1000-1200 --colorize-snp-indel 1
+```
+
+Colors:
+
+- SNP / mismatch: red background
+- deletion: blue background (query gap and reference base)
+- insertion: magenta background (query insertion base)
+
+`--colorize-snp-indel 1` forces ANSI colors even when output is piped or
+selected with `cut -f`, for example:
+
+```bash
+./bin/bam2msa ref.fa sample.bam chr1:1000-1200 \
+  --colorize-snp-indel 1 | cut -f1-3
+```
+
+`--colorize-snp-indel 0` disables all colors. `--msa` FASTA output never
+contains color codes. Redirecting colorized output to a file preserves ANSI
+escapes; use `0` when plain text is required.
+
 ## Character controls
 
 | Flag | Default | Meaning |
@@ -262,10 +341,11 @@ soft-clip characters are normalized to `--gap-char`.
 | `--output-format 1\|2` | Pairwise output layout |
 | `--primary-only 0\|1` | Include all alignments or primary alignments only |
 | `--span-whole-region-read-only 0\|1` | Require reads to fully span the region |
-| `--colorize-snp-indel 0\|1` | Color pairwise SNP/indel output |
+| `--colorize-snp-indel 0\|1` | Color pairwise output; 1 forces ANSI (SNP red, deletion blue, insertion magenta) |
 | `--gap-char CHAR` | Gap character |
 | `--boundary-char CHAR` | Outside-read character |
 | `--softclip-char CHAR` | Soft-clip character |
+| `--vcf PATH` | Write per-read variant records to a VCF file |
 | `--measure-run-time 0\|1` | Write timing to stderr |
 | `--help` | Show CLI help |
 | `--version` | Show version |
@@ -279,10 +359,13 @@ span; deletions and `N` skips are counted.
 ```bash
 make build          # build bin/bam2msa
 make spec           # Crystal unit specs
-make test           # specs + demo/regression + 62-case positive subset + MSA tests
+make test           # specs + demo/regression + 62-case positive + MSA/color/VCF tests
 make positive       # all 292 positive cases
 make msa-test       # global MSA CLI tests
-make release-check  # specs + all MSA tests + 292 positive cases + timing
+make color-test     # color/pipe/cut tests
+make vcf-test       # per-read VCF tests against synthetic expected VCFs
+make vcf-gofasta-test # optional gofasta VCF cross-check (requires gofasta)
+make release-check  # specs + MSA/color/VCF tests + 292 positive cases + timing
 make bench          # single-read benchmarks
 make core-bench     # same-SAM core throughput benchmark
 ```

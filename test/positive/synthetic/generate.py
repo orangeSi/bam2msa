@@ -158,6 +158,82 @@ def write_expected(rows, tsv, fa):
             out.write(">" + qid + "\n" + q + "\n")
 
 
+def escape_vcf_info(value):
+    return (str(value).replace("%", "%25").replace(";", "%3B").replace("=", "%3D")
+            .replace(",", "%2C").replace(" ", "%20").replace("\t", "%09"))
+
+
+def expected_variant_records(ref_name, pos, ops, flag, read_id, region_start, region_end):
+    ref = REFS[ref_name]
+    records = []
+    strand = "-" if (flag & 16) else "+"
+    ref_pos = pos - 1
+    for op in ops:
+        kind = op[0]
+        if kind in ("M", "="):
+            ref_pos += op[1]
+        elif kind == "X":
+            n = op[1]
+            bases = op[2]
+            for offset, base in enumerate(bases):
+                ref_idx = ref_pos + offset
+                if region_start - 1 <= ref_idx <= region_end - 1 and ref[ref_idx] != base:
+                    records.append((ref_name, ref_idx + 1, ref[ref_idx], base, "SNP", read_id, strand))
+            ref_pos += n
+        elif kind == "I":
+            inserted = op[1]
+            if ref_pos > 0:
+                anchor_pos = ref_pos
+                if region_start <= anchor_pos <= region_end:
+                    anchor = ref[ref_pos - 1]
+                    records.append((ref_name, anchor_pos, anchor, anchor + inserted, "INS", read_id, strand))
+            elif region_start == 1:
+                anchor = ref[0]
+                records.append((ref_name, 1, anchor, inserted + anchor, "INS", read_id, strand))
+        elif kind == "D":
+            n = op[1]
+            del_start = ref_pos
+            del_end = ref_pos + n - 1
+            if del_start <= region_end - 1 and del_end >= region_start - 1:
+                deleted = ref[ref_pos:ref_pos + n]
+                if ref_pos > 0:
+                    anchor = ref[ref_pos - 1]
+                    records.append((ref_name, ref_pos, anchor + deleted, anchor, "DEL", read_id, strand))
+                elif ref_pos + n < len(ref):
+                    right = ref[ref_pos + n]
+                    records.append((ref_name, 1, deleted + right, right, "DEL", read_id, strand))
+            ref_pos += n
+        elif kind == "N":
+            ref_pos += op[1]
+        elif kind in ("S", "H", "P"):
+            pass
+    return records
+
+
+def write_expected_vcf(path, ref_name, read_specs, region_start, region_end, cigars):
+    ref = REFS[ref_name]
+    lines = [
+        "##fileformat=VCFv4.2",
+        "##source=bam2msa",
+        f"##contig=<ID={ref_name},length={len(ref)}>",
+        '##INFO=<ID=READ_ID,Number=1,Type=String,Description="Query read identifier">',
+        '##INFO=<ID=EVENT,Number=1,Type=String,Description="Variant event type (SNP, INS, DEL)">',
+        '##INFO=<ID=STRAND,Number=1,Type=String,Description="Read strand">',
+        '##INFO=<ID=MAPQ,Number=1,Type=Integer,Description="Mapping quality">',
+        '##INFO=<ID=CIGAR,Number=1,Type=String,Description="Read CIGAR">',
+        '##FILTER=<ID=PASS,Description="All filters passed">',
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO",
+    ]
+    for name, flag, rn, pos, ops in sorted(read_specs, key=lambda x: (x[3], x[0])):
+        if rn != ref_name:
+            continue
+        cigar = cigars[name]
+        for chrom, vpos, ref_base, alt_base, event, read_id, strand in expected_variant_records(rn, pos, ops, flag, name, region_start, region_end):
+            info = f"READ_ID={escape_vcf_info(read_id)};EVENT={event};STRAND={strand};MAPQ=60;CIGAR={escape_vcf_info(cigar)}"
+            lines.append("\t".join([chrom, str(vpos), ".", ref_base, alt_base, ".", "PASS", info]))
+    Path(path).write_text("\n".join(lines) + "\n")
+
+
 def add_case(case_id, reads, region=(1, 200), primary_only=1, small=1, note="", gap_char="-", boundary_char="-", softclip_char="-"):
     """reads: list of (ref_name, pos, ops, flag, name)."""
     d = CASES / case_id
@@ -169,10 +245,14 @@ def add_case(case_id, reads, region=(1, 200), primary_only=1, small=1, note="", 
            "@SQ\tSN:chr2\tLN:200",
            "@SQ\tSN:chrL\tLN:10000"]
     built = []
+    read_specs = []
+    cigars = {}
     for ref_name, pos, ops, flag, name in reads:
         name, flag, ref_name, pos, cigar, seq = build_read(ref_name, pos, ops, flag, name)
         sam.append("\t".join(map(str, [name, flag, ref_name, pos, 60, cigar, "*", 0, 0, seq, "*"])))
         built.append((name, flag, ref_name, pos, cigar, seq))
+        read_specs.append((name, flag, ref_name, pos, ops))
+        cigars[name] = cigar
     (d / "sample.sam").write_text("\n".join(sam) + "\n")
     subprocess.run(["samtools", "sort", "-o", str(d / "sample.bam"), str(d / "sample.sam")], check=True)
     subprocess.run(["samtools", "index", str(d / "sample.bam")], check=True)
@@ -198,6 +278,8 @@ def add_case(case_id, reads, region=(1, 200), primary_only=1, small=1, note="", 
         rr, qq = project(rn, pos, cigar, seq, rs, re_, gap_char, boundary_char, softclip_char)
         rows.append((name, qq, rr))
     write_expected(rows, d / "expected.tsv", d / "expected.fa")
+    if read_specs:
+        write_expected_vcf(d / "expected.vcf", read_specs[0][2], read_specs, rs, re_, cigars)
     rel = lambda p: str(p.relative_to(REPO))
     with open(MANIFEST, "a") as out:
         out.write("\t".join([case_id, "synthetic", "synthetic", rel(d / "sample.bam"), rel(REF), region_s,

@@ -1,0 +1,10 @@
+##fileformat=VCFv4.2
+##source=bam2msa
+##contig=<ID=chrL,length=10000>
+##INFO=<ID=READ_ID,Number=1,Type=String,Description="Query read identifier">
+##INFO=<ID=EVENT,Number=1,Type=String,Description="Variant event type (SNP, INS, DEL)">
+##INFO=<ID=STRAND,Number=1,Type=String,Description="Read strand">
+##INFO=<ID=MAPQ,Number=1,Type=Integer,Description="Mapping quality">
+##INFO=<ID=CIGAR,Number=1,Type=String,Description="Read CIGAR">
+##FILTER=<ID=PASS,Description="All filters passed">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO

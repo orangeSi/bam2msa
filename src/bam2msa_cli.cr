@@ -4,9 +4,11 @@ require "./readfasta"
 require "./region"
 require "./cigar"
 require "./global_msa"
+require "./vcf"
 
-MISMATCH_COLOR = :red
-INDEL_COLOR    = :blue
+MISMATCH_COLOR  = :red
+DELETION_COLOR  = :blue
+INSERTION_COLOR = :magenta
 
 class Bam2Msa < Admiral::Command
   define_argument ref,
@@ -38,15 +40,18 @@ class Bam2Msa < Admiral::Command
     description: "measure the run time of code"
   define_flag colorize_snp_indel : Int32,
     default: 0_i32,
-    description: "colorize snp and indel of output, bam2msa ref.fa xx.bam chr1:xx-yy --colorize-snp-indel 1 |column -ts $'\\t'|less -RS"
+    description: "colorize SNP (red), deletion (blue), and insertion (magenta); 1 forces ANSI colors even through pipes/cut; 0 disables"
   define_flag output_format : Int32,
     default: 1_i32,
     description: "1 -> query_msa,ref_msa,consensus_msa,ref_cut_region,query_id,r1_or_r2,read_strand,FLAG_in_Bam,POS_in_Bam,MAPQ,CIGAR; 2 -> seq_type,id,alignment,consensus,r1_or_r2,read_strand,FLAG_in_Bam,POS_in_Bam,MAPQ,CIGAR"
   define_flag msa : Bool,
     default: false,
     description: "emit one aligned FASTA MSA per region instead of pairwise TSV"
+  define_flag vcf : String,
+    default: "",
+    description: "write per-read SNP/insertion/deletion records to this VCF file; stdout output is unchanged"
   define_help description: "convert bam to msa format for alignment file"
-  define_version "0.7.3"
+  define_version "0.8.0"
 
   def run
     STDOUT.flush_on_newline = false
@@ -74,32 +79,61 @@ class Bam2Msa < Admiral::Command
     gap_char = validate_char("--gap-char", flags.gap_char)
     boundary_char = validate_char("--boundary-char", flags.boundary_char)
     softclip_char = validate_char("--softclip-char", flags.softclip_char)
+    Colorize.enabled = flags.colorize_snp_indel > 0
+    vcf_path = flags.vcf
+    if vcf_path == "-"
+      raise "error: --vcf requires a file path, not -"
+    end
+    unless vcf_path.empty?
+      vcf_abs = File.expand_path(vcf_path)
+      if bam != "STDIN" && vcf_abs == File.expand_path(bam)
+        raise "error: --vcf path must not overwrite the BAM/CRAM input"
+      end
+      if vcf_abs == File.expand_path(arguments.ref)
+        raise "error: --vcf path must not overwrite the reference FASTA"
+      end
+    end
 
     ref_names = regions.map(&.ref).uniq
     t0 = Time.monotonic
     ref = read_fasta(arguments.ref, chrs: ref_names)
     validate_regions(regions, ref)
     validate_bam_reference(bam, ref, regions)
+    vcf_writer = nil.as(Vcf::Writer?)
+    unless vcf_path.empty?
+      vcf_writer = Vcf::Writer.new(vcf_path, ref, regions)
+    end
     if flags.measure_run_time >= 1
       STDERR.puts "## read_fasta cost #{Time.monotonic - t0}"
     end
 
     t1 = Time.monotonic
-    regions.each do |region|
-      convert_bam2msa(
-        bam,
-        ref,
-        arguments.ref,
-        flags.primary_only,
-        region,
-        flags.span_whole_region_read_only,
-        gap_char,
-        boundary_char,
-        softclip_char,
-        flags.colorize_snp_indel,
-        flags.output_format,
-        flags.msa
-      )
+    begin
+      regions.each do |region|
+        convert_bam2msa(
+          bam,
+          ref,
+          arguments.ref,
+          flags.primary_only,
+          region,
+          flags.span_whole_region_read_only,
+          gap_char,
+          boundary_char,
+          softclip_char,
+          flags.colorize_snp_indel,
+          flags.output_format,
+          flags.msa,
+          vcf_writer
+        )
+      end
+      if writer = vcf_writer
+        writer.finish
+      end
+    rescue ex
+      if writer = vcf_writer
+        writer.abort
+      end
+      raise ex
     end
     if flags.measure_run_time >= 1
       STDERR.puts "## convert_bam2msa cost #{Time.monotonic - t1}"
@@ -175,6 +209,7 @@ class Bam2Msa < Admiral::Command
     colorize_snp_indel : Int32,
     output_format : Int32,
     msa_mode : Bool,
+    vcf_writer : Vcf::Writer?,
   )
     first_row = true
     msa_builder = if msa_mode
@@ -214,7 +249,8 @@ class Bam2Msa < Admiral::Command
             softclip_char,
             colorize_snp_indel,
             output_format,
-            first_row
+            first_row,
+            vcf_writer
           )
         end
       end
@@ -237,7 +273,8 @@ class Bam2Msa < Admiral::Command
           softclip_char,
           colorize_snp_indel,
           output_format,
-          first_row
+          first_row,
+          vcf_writer
         )
       end
     end
@@ -260,6 +297,7 @@ class Bam2Msa < Admiral::Command
     colorize_snp_indel : Int32,
     output_format : Int32,
     first_row : Bool,
+    vcf_writer : Vcf::Writer?,
   ) : Bool
     if builder = msa_builder
       collect_msa_line(
@@ -271,7 +309,8 @@ class Bam2Msa < Admiral::Command
         span_whole_region_read_only,
         gap_char,
         boundary_char,
-        softclip_char
+        softclip_char,
+        vcf_writer
       )
       return first_row
     end
@@ -287,7 +326,8 @@ class Bam2Msa < Admiral::Command
       softclip_char,
       colorize_snp_indel,
       output_format,
-      first_row
+      first_row,
+      vcf_writer
     )
   end
 
@@ -301,6 +341,7 @@ class Bam2Msa < Admiral::Command
     gap_char : Char,
     boundary_char : Char,
     softclip_char : Char,
+    vcf_writer : Vcf::Writer?,
   ) : Nil
     msa = bam2msa_oneline(
       line,
@@ -312,7 +353,8 @@ class Bam2Msa < Admiral::Command
       boundary_char,
       softclip_char,
       0,
-      true
+      true,
+      vcf_writer
     )
     return if msa.nil?
     builder.add(msa.query, msa.ref_msa, msa.query_msa, boundary_char, softclip_char)
@@ -332,18 +374,18 @@ class Bam2Msa < Admiral::Command
 
   private def print_header(colorize_snp_indel : Int32, output_format : Int32)
     if output_format == 1
-      puts "#query_msa\tref_msa\tconsensus_msa\tref_cut_region\tquery_id\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR\tread_start\tread_end\tsoftclip_left\tsoftclip_right"
+      puts "#query_msa\tref_msa\tconsensus_msa\tref_cut_region\tquery_id\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR\tref_align_start\tref_align_end\tsoftclip_left\tsoftclip_right\tread_align_start\tread_align_end\tread_length"
     else
       alignment_title = if colorize_snp_indel == 0
                           "alignment"
                         else
-                          "alignment(" + "Red".colorize.back(MISMATCH_COLOR).to_s + "->mismatch; " + "Blue".colorize.back(INDEL_COLOR).to_s + "->insertion)"
+                          "alignment(" + "Red".colorize.back(MISMATCH_COLOR).to_s + "->mismatch; " + "Blue".colorize.back(DELETION_COLOR).to_s + "->deletion; " + "Green".colorize.back(INSERTION_COLOR).to_s + "->insertion)"
                         end
-      puts "#seq_type\tid\t#{alignment_title}\tconsensus\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR\tread_start\tread_end\tsoftclip_left\tsoftclip_right"
+      puts "#seq_type\tid\t#{alignment_title}\tconsensus\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR\tref_align_start\tref_align_end\tsoftclip_left\tsoftclip_right\tread_align_start\tread_align_end\tread_length"
     end
   end
 
-  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool) : Bool
+  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool, vcf_writer : Vcf::Writer? = nil) : Bool
     return first_row if line.empty?
     msa = bam2msa_oneline(
       line,
@@ -354,28 +396,30 @@ class Bam2Msa < Admiral::Command
       gap_char,
       boundary_char,
       softclip_char,
-      colorize_snp_indel
+      colorize_snp_indel,
+      false,
+      vcf_writer
     )
     return first_row if msa.nil?
 
     if output_format == 1
-      puts "#{msa.query_msa_color}\t#{msa.ref_msa_color}\t#{msa.consensus}\t#{msa.ref}:#{msa.ref_region}\t#{msa.query}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.read_start}\t#{msa.read_end}\t#{msa.softclip_left}\t#{msa.softclip_right}"
+      puts "#{msa.query_msa_color}\t#{msa.ref_msa_color}\t#{msa.consensus}\t#{msa.ref}:#{msa.ref_region}\t#{msa.query}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.ref_align_start}\t#{msa.ref_align_end}\t#{msa.softclip_left}\t#{msa.softclip_right}\t#{msa.read_align_start}\t#{msa.read_align_end}\t#{msa.read_length}"
     else
       if first_row
-        ref_line = "ref\t#{msa.ref}:#{msa.ref_region}\t#{msa.ref_msa.gsub(msa.gap_char.to_s, "")}\t\t\t\t\t\t\t\t\t\t\t"
+        ref_fields = ["ref", "#{msa.ref}:#{msa.ref_region}", msa.ref_msa.gsub(msa.gap_char.to_s, "")] + [""] * 14
         if colorize_snp_indel == 0
-          puts ref_line
+          puts ref_fields.join("\t")
         else
-          puts ref_line.colorize(:green).to_s
+          puts ref_fields.map { |field| field.empty? ? field : field.colorize(:green).to_s }.join("\t")
         end
       end
-      puts "query\t#{msa.query}\t#{msa.query_msa_color}\t#{msa.consensus}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.read_start}\t#{msa.read_end}\t#{msa.softclip_left}\t#{msa.softclip_right}"
+      puts "query\t#{msa.query}\t#{msa.query_msa_color}\t#{msa.consensus}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.ref_align_start}\t#{msa.ref_align_end}\t#{msa.softclip_left}\t#{msa.softclip_right}\t#{msa.read_align_start}\t#{msa.read_align_end}\t#{msa.read_length}"
     end
 
     false
   end
 
-  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false) : MSA?
+  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false, vcf_writer : Vcf::Writer? = nil) : MSA?
     arr = line.split('\t')
     return nil if arr.size < 11
 
@@ -394,15 +438,15 @@ class Bam2Msa < Admiral::Command
     return nil if pos < 1
 
     cigar = Cigar.new(raw_cigar)
-    read_end = cigar.ref_end(pos)
-    return nil if read_end < region.start || pos > region.end
-    return nil if span_whole_region_read_only >= 1 && (pos > region.start || read_end < region.end)
+    ref_align_end = cigar.ref_end(pos)
+    return nil if ref_align_end < region.start || pos > region.end
+    return nil if span_whole_region_read_only >= 1 && (pos > region.start || ref_align_end < region.end)
     return nil if cigar.ref_span == 0
 
     ref_seq = ref[region.ref]?
     raise "error: ref id #{ref_id} in the bam is not exists in the ref file" if ref_seq.nil?
-    if read_end > ref_seq.size
-      raise "error: read #{query_id} alignment ends at #{read_end}, beyond reference #{ref_id} length #{ref_seq.size}"
+    if ref_align_end > ref_seq.size
+      raise "error: read #{query_id} alignment ends at #{ref_align_end}, beyond reference #{ref_id} length #{ref_seq.size}"
     end
     if cigar.query_span != query_seq.size
       raise "error: CIGAR query length #{cigar.query_span} != SEQ length #{query_seq.size} for read #{query_id}"
@@ -562,13 +606,26 @@ class Bam2Msa < Admiral::Command
       r1_or_r2 = "read2"
     end
 
-    MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, pos, read_end, cigar.head_soft_clip, cigar.tail_soft_clip, gap_char, boundary_char, softclip_char, colorize_snp_indel)
+    read_length = query_seq.size + cigar.head_hard_clip + cigar.tail_hard_clip
+    if (rflag & 16) != 0
+      read_align_start = cigar.tail_hard_clip + cigar.tail_soft_clip + 1
+      read_align_end = read_length - cigar.head_hard_clip - cigar.head_soft_clip
+    else
+      read_align_start = cigar.head_hard_clip + cigar.head_soft_clip + 1
+      read_align_end = read_length - cigar.tail_hard_clip - cigar.tail_soft_clip
+    end
+    if writer = vcf_writer
+      Vcf.extract(cigar, query_seq, ref_seq, pos, region, rflag, mapq, query_id, raw_cigar).each do |variant|
+        writer.write(variant)
+      end
+    end
+    MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, pos, ref_align_end, cigar.head_soft_clip, cigar.tail_soft_clip, read_align_start, read_align_end, read_length, gap_char, boundary_char, softclip_char, colorize_snp_indel)
   end
 
   struct MSA
-    property ref, ref_region, ref_msa, query, query_msa, consensus, cigar, flag, pos, mapq, r1_or_r2, strand, read_start, read_end, softclip_left, softclip_right, gap_char, ref_msa_color, query_msa_color
+    property ref, ref_region, ref_msa, query, query_msa, consensus, cigar, flag, pos, mapq, r1_or_r2, strand, ref_align_start, ref_align_end, softclip_left, softclip_right, read_align_start, read_align_end, read_length, gap_char, ref_msa_color, query_msa_color
 
-    def initialize(@ref : String, @ref_region : String, @ref_msa : String, @query : String, @query_msa : String, @consensus : String, @cigar : String, @flag : Int32, @pos : Int32, @mapq : Int32, @r1_or_r2 : String, @strand : String, @read_start : Int32, @read_end : Int32, @softclip_left : Int32, @softclip_right : Int32, @gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32)
+    def initialize(@ref : String, @ref_region : String, @ref_msa : String, @query : String, @query_msa : String, @consensus : String, @cigar : String, @flag : Int32, @pos : Int32, @mapq : Int32, @r1_or_r2 : String, @strand : String, @ref_align_start : Int32, @ref_align_end : Int32, @softclip_left : Int32, @softclip_right : Int32, @read_align_start : Int32, @read_align_end : Int32, @read_length : Int32, @gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32)
       if colorize_snp_indel > 0
         query_builder = String::Builder.new
         ref_builder = String::Builder.new
@@ -582,10 +639,10 @@ class Bam2Msa < Admiral::Command
             query_builder << qe
             ref_builder << re
           elsif qe == gap_char
-            query_builder << qe
-            ref_builder << re.colorize.back(INDEL_COLOR).to_s
+            query_builder << qe.colorize.back(DELETION_COLOR).to_s
+            ref_builder << re.colorize.back(DELETION_COLOR).to_s
           elsif re == gap_char
-            query_builder << qe.colorize.back(INDEL_COLOR).to_s
+            query_builder << qe.colorize.back(INSERTION_COLOR).to_s
             ref_builder << re
           elsif qe != re
             query_builder << qe.colorize.back(MISMATCH_COLOR).to_s

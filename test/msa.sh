@@ -90,3 +90,46 @@ if awk '!/^>/ && /[~s]/ { bad = 1 } END { exit bad ? 0 : 1 }' "$TMP/crispresso2.
   exit 1
 fi
 echo "ok, multi-region and CRISPResso2 MSA tests passed!"
+
+check_coords() {
+  label=$1
+  bam=$2
+  region=$3
+  qid=$4
+  rstart=$5
+  rend=$6
+  sleft=$7
+  sright=$8
+  ras=$9
+  shift 9
+  rae=$1
+  rlen=$2
+  "$BIN" test/positive/synthetic/ref.fa "$bam" "$region" --output-format 1 > "$TMP/$label.coords.tsv"
+  awk -F '\t' -v id="$qid" -v rstart="$rstart" -v rend="$rend" -v sleft="$sleft" -v sright="$sright" -v ras="$ras" -v rae="$rae" -v rlen="$rlen" '
+    !/^#/ && $5 == id {
+      found = 1
+      if ($12 != rstart || $13 != rend || $14 != sleft || $15 != sright || $16 != ras || $17 != rae || $18 != rlen) {
+        print "coordinate mismatch for " id ": got " $12 "," $13 "," $14 "," $15 "," $16 "," $17 "," $18 > "/dev/stderr"
+        exit 1
+      }
+    }
+    END { if (!found) exit 1 }
+  ' "$TMP/$label.coords.tsv"
+}
+
+check_coords chars_combo_full test/positive/synthetic/cases/chars_combo_full/sample.bam chr1:1-200 r1 20 51 3 3 4 35 38
+check_coords hard_left test/positive/synthetic/cases/hard_left/sample.bam chr1:1-200 r1 1 50 0 0 6 55 55
+check_coords hard_right test/positive/synthetic/cases/hard_right/sample.bam chr1:1-200 r1 1 50 0 0 1 50 55
+check_coords hard_and_soft test/positive/synthetic/cases/hard_and_soft/sample.bam chr1:1-200 r1 1 100 2 2 6 105 110
+check_coords insertion_inside test/positive/synthetic/cases/insertion_inside/sample.bam chr1:1-20 r1 1 50 0 0 1 52 52
+
+"$BIN" test/positive/public/gofasta/ref/ref.fasta test/positive/public/gofasta/bam/aln_pairwise.bam ref:1-120 --output-format 1 > "$TMP/s4.coords.tsv"
+awk -F '\t' -v id="s4" '
+  !/^#/ && $5 == id {
+    found = 1
+    if ($12 != 5 || $13 != 114 || $14 != 0 || $15 != 0 || $16 != 1 || $17 != 110 || $18 != 115) exit 1
+  }
+  END { if (!found) exit 1 }
+' "$TMP/s4.coords.tsv"
+
+echo "ok, MSA coordinate metadata tests passed!"

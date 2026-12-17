@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.0] - 2026-12-10
+
+### Added
+
+- Added `--vcf PATH` per-read SNP/insertion/deletion VCF output with `INFO/READ_ID`, `EVENT`, `STRAND`, `MAPQ`, and `CIGAR` records; reads without variants are skipped.
+- Added independent synthetic expected VCFs and an optional `gofasta sam variants` cross-check for VCF validation.
+
+### Changed
+
+- Breaking output-header change: formats 1 and 2 now name the reference alignment interval columns `ref_align_start` and `ref_align_end` instead of `read_start` and `read_end`. Column order and values are unchanged.
+- Added `read_align_start`, `read_align_end`, and `read_length` columns to formats 1 and 2.
+- `--colorize-snp-indel 1` now forces ANSI colors even through pipes and `cut -f`; SNP is red, deletion is blue, and insertion is magenta.
+
 ## [0.7.3] - 2026-12-10
 
 ### Fixed

@@ -5,6 +5,7 @@ VALUE_FLAGS = [
   "--span-whole-region-read-only",
   "--measure-run-time",
   "--colorize-snp-indel",
+  "--vcf",
   "--output-format",
   "--gap-char",
   "--boundary-char",

@@ -24,6 +24,14 @@ describe Cigar do
     c.tail_soft_clip.should eq(5)
   end
 
+  it "tracks hard clips separately from soft clips" do
+    c = Cigar.new("3H2S10M2S3H")
+    c.head_hard_clip.should eq(3)
+    c.tail_hard_clip.should eq(3)
+    c.head_soft_clip.should eq(2)
+    c.tail_soft_clip.should eq(2)
+  end
+
   it "computes the reference end" do
     Cigar.new("29M").ref_end(15).should eq(43)
   end
