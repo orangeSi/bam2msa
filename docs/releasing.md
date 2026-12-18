@@ -29,17 +29,13 @@ Release archives contain `bam2msa`, `bam2msa-tui`, `bam2msa_tui.py`, and
 `README.md`. `samtools` is installed by CI but is not bundled in release
 archives. macOS binaries are unsigned.
 
-## Normal CI
+## CI trigger
 
-The workflow runs on:
-
-- pushes to `master`
-- pull requests
-- manual `workflow_dispatch`
-- version tags matching `v*`
+The workflow runs only when a version tag matching `v*` is pushed. Pushing
+ordinary commits to `master` does not trigger CI.
 
 Open the **Actions** tab in GitHub and select **CI and draft release** to see
-runs. A failed matrix job does not create a release.
+tag runs. A failed matrix job does not create a release.
 
 ## Release checklist
 

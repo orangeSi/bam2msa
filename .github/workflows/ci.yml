@@ -2,13 +2,8 @@ name: CI and draft release
 
 on:
   push:
-    branches:
-      - master
-      - "ci/**"
     tags:
       - "v*"
-  pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
