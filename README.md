@@ -45,7 +45,7 @@ access.
 
 - Region-based projection: only the requested reference interval is built.
 - Pairwise TSV output in format 1 or format 2, with optional colored SNP/indel
-  display.
+  display and reference-coordinate/reference-sequence highlighting.
 - Deterministic reference-anchored global MSA output.
 - Optional per-read SNP/indel VCF output.
 - Optional per-read variant annotation from GFF3, GTF, and GenBank coding
@@ -539,6 +539,59 @@ The two diagnostics are:
 `read_fasta` covers reference loading and input validation; `convert_bam2msa`
 covers BAM conversion and output writing. `0` disables timing output.
 
+## Reference highlighting
+
+Highlight reference coordinates or exact reference-sequence occurrences in
+pairwise format 1/2 and `--tui` views:
+
+```bash
+# Highlight reference coordinates (1-based absolute coordinates)
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 \
+  --highlight-ref chr1:1000-1050
+
+# Highlight an exact sequence match inside the displayed region
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 \
+  --highlight-ref-seq ACGTACGT
+
+# Both options take the union of hits
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 \
+  --highlight-ref chr1:1000-1050 --highlight-ref-seq ACGTACGT
+
+# Combine with variant coloring (yellow ref highlight overrides ref red/blue)
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 \
+  --colorize-snp-indel 1 --highlight-ref chr1:1000-1050
+
+# Same highlighting in the interactive TUI
+./bin/bam2msa --tui reference.fa sample.bam chr1:1000-1200 \
+  --highlight-ref chr1:1000-1050
+```
+
+Semantics:
+
+- `--highlight-ref` accepts comma-separated 1-based inclusive regions using
+  the same syntax as the output region. Intervals are intersected with the
+  current output region; different chromosomes or out-of-region intervals are
+  ignored. Intervals on already-loaded references are validated against the
+  reference length.
+- `--highlight-ref-seq` is case-insensitive and accepts only `A/C/G/T/N`.
+  `N` matches only `N`. Searching is limited to the current output region:
+  matches must fit completely inside the region (cross-boundary matches are
+  ignored), and all overlapping occurrences are included.
+- Both options can be combined; merged hits form the final mask.
+- Hit bases on the reference row use a yellow background (`\x1b[43m`).
+  Query rows never receive reference highlighting.
+- With `--colorize-snp-indel 0`, only yellow ref highlighting is emitted;
+  query/ref mismatch/deletion/insertion colors remain off.
+- With `--colorize-snp-indel 1`, query rows retain their variant colors and
+  ref-row highlights override mismatch/deletion colors on hit columns.
+- Highlight flags automatically enable ANSI output for pairwise mode, even
+  through pipes. `--msa` FASTA stays plain; invalid highlight flags still
+  fail validation.
+- Format 2 ref rows color hit bases yellow, non-hit bases green when
+  colorization is enabled (plain when colorization is off); its existing
+  legend gains `Yellow->ref-highlight` when highlighting is active.
+- No new TSV columns are added.
+
 ## Terminal TUI viewer
 
 ### Direct `bam2msa --tui` mode
@@ -620,6 +673,35 @@ The TUI displays:
 - mismatch, insertion, deletion, boundary, and soft-clip coloring
 - per-read metadata and optional `read_cds` / `variant` annotation details
 - current read index, filters, and alignment column range
+- a persistent color legend and compact filter shortcuts (visible at 80 columns)
+- optional yellow ref-highlight coloring when `--highlight-ref` or
+  `--highlight-ref-seq` is used
+
+### TUI colors
+
+| Display | Meaning |
+|---|---|
+| `X` red background | mismatch |
+| `D` blue background | deletion |
+| `I` magenta background | insertion |
+| `REF` green foreground | reference row |
+| `Ybg` yellow background | reference highlight at the selected coordinate/sequence |
+| `~` / `s` / other non-XID | boundary/softclip (yellow foreground) |
+| `c` | toggle all colors; when off, highlight is off and legend says `colors off` |
+
+### TUI filters
+
+| Key | Action |
+|---|---|
+| `/` | filter by read ID substring; `Enter` applies, `Esc` cancels, `Backspace` deletes |
+| `m` | filter by minimum MAPQ; empty input resets |
+| `v` | show only reads containing SNP/insertion/deletion |
+| `s` | cycle strand filter: all / `+` / `-` |
+| `r` | reset all filters |
+| `?` | open full help with colors, filters, input instructions, and navigation |
+
+The active filter state is shown in the TUI header. The status bar prioritizes
+filter shortcuts so they remain visible in an 80-column terminal.
 
 Key bindings:
 
@@ -677,6 +759,8 @@ characters are normalized to `--gap-char`.
 | `--primary-only 0\|1` | Include all alignments or primary alignments only |
 | `--span-whole-region-read-only 0\|1` | Require reads to fully span the region |
 | `--colorize-snp-indel 0\|1` | Color pairwise output; 1 forces ANSI (SNP red, deletion blue, insertion magenta) |
+| `--highlight-ref REGIONS` | Highlight reference-coordinate intervals in pairwise/TUI ref rows, e.g. `chr1:100-200,chr1:150-160` |
+| `--highlight-ref-seq SEQ` | Highlight exact A/C/G/T/N reference-sequence matches wholly inside the current region |
 | `--gap-char CHAR` | Gap character |
 | `--boundary-char CHAR` | Outside-read character |
 | `--softclip-char CHAR` | Soft-clip character |
@@ -705,13 +789,14 @@ make msa-test       # global MSA CLI tests
 make color-test     # color/pipe/cut tests
 make vcf-test       # per-read VCF tests against synthetic expected VCFs
 make annotation-test # GFF3/GTF/GenBank annotation integration tests
-make tui-test       # build Crystal TUI + Python/Crystal TUI parser tests
+make highlight-test # reference coordinate/sequence highlight tests
+make tui-test       # build Crystal TUI + Python/Crystal TUI/PTY tests
 make gofasta-cache-test # cache helper unit tests
 make vcf-gofasta-test # gofasta VCF cross-check using cache; calls gofasta on cache miss
 make annotation-gofasta-test # gofasta amino-acid cross-check using cache
 make gofasta-parity-test # gofasta toPairAlign parity using cache
 make refresh-gofasta-cache # rerun all live gofasta checks and rewrite test/cache/gofasta
-make release-check  # specs + MSA/color/VCF/annotation/TUI tests + 292 positive cases + timing
+make release-check  # specs + MSA/color/VCF/annotation/highlight/TUI tests + 292 positive cases + timing
 make bench          # single-read benchmarks
 make core-bench     # same-SAM core throughput benchmark
 ```

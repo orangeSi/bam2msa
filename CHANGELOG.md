@@ -21,6 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   conversion, collecting alignment and annotation rows in memory; TUI mode
   supports `--msa`, multiple regions, `--vcf`, and annotation without requiring
   an intermediate TSV or `--annotation-out` file.
+- Added `--highlight-ref` and `--highlight-ref-seq` reference highlighting for
+  pairwise format 1/2 and `--tui` ref rows, with merged coordinate/sequence
+  masks, yellow reference highlighting, and compatibility with existing
+  variant colors.
+- Added a persistent TUI color legend and filter shortcut/help guidance,
+  including an expanded `?` help overlay and visible search/MAPQ input prompts.
 
 ## [0.9.0] - 2026-12-18
 

@@ -7,6 +7,7 @@ require "./global_msa"
 require "./vcf"
 require "./annotation"
 require "./variant_annotation"
+require "./highlight"
 require "./tui_parser"
 require "./tui_view"
 
@@ -54,6 +55,12 @@ class Bam2Msa < Admiral::Command
   define_flag tui : Bool,
     default: false,
     description: "open interactive TUI instead of printing pairwise/MSA output"
+  define_flag highlight_ref : String,
+    default: "",
+    description: "highlight reference coordinate intervals, e.g. chr1:100-200,chr1:150-160"
+  define_flag highlight_ref_seq : String,
+    default: "",
+    description: "highlight exact reference-sequence occurrences (A/C/G/T/N) inside the region"
   define_flag vcf : String,
     default: "",
     description: "write per-read SNP/insertion/deletion records to this VCF file; stdout output is unchanged"
@@ -94,6 +101,8 @@ class Bam2Msa < Admiral::Command
 
     tui_mode = flags.tui
     TuiView.ensure_interactive if tui_mode
+    highlight_spec = Highlight::Spec.parse(flags.highlight_ref, flags.highlight_ref_seq)
+    highlight_enabled = !highlight_spec.nil?
 
     if flags.output_format != 1 && flags.output_format != 2
       raise "error: --output-format only support 1 or 2 instead of #{flags.output_format}"
@@ -102,7 +111,7 @@ class Bam2Msa < Admiral::Command
     boundary_char = validate_char("--boundary-char", flags.boundary_char)
     softclip_char = validate_char("--softclip-char", flags.softclip_char)
     effective_colorize = tui_mode ? 0 : flags.colorize_snp_indel
-    Colorize.enabled = effective_colorize > 0
+    Colorize.enabled = !tui_mode && (effective_colorize > 0 || highlight_enabled)
     vcf_path = flags.vcf
     if vcf_path == "-"
       raise "error: --vcf requires a file path, not -"
@@ -169,6 +178,9 @@ class Bam2Msa < Admiral::Command
     t0 = Time.monotonic
     ref = read_fasta(arguments.ref, chrs: ref_names)
     validate_regions(regions, ref)
+    if spec = highlight_spec
+      Highlight.validate_regions(spec, ref)
+    end
     validate_bam_reference(bam, ref, regions)
     if flags.measure_run_time >= 1
       STDERR.puts "## read_fasta cost #{Time.monotonic - t0}"
@@ -186,6 +198,7 @@ class Bam2Msa < Admiral::Command
     annotation_writer = nil.as(VariantAnnotation::Writer?)
     tui_rows = tui_mode ? [] of TuiData::Row : nil
     tui_annotations = tui_mode ? {} of String => TuiData::ReadAnnotation : nil
+    tui_highlight_masks = tui_mode && highlight_enabled ? {} of String => Highlight::Mask : nil
     t1 = Time.monotonic
     begin
       unless vcf_path.empty?
@@ -195,6 +208,16 @@ class Bam2Msa < Admiral::Command
         annotation_writer = VariantAnnotation::Writer.new(annotation_out)
       end
       regions.each do |region|
+        region_mask = if spec = highlight_spec
+                        reference = ref[region.ref]?
+                        raise "error: ref id #{region.ref} is missing from reference" if reference.nil?
+                        Highlight.build_mask(region, reference, spec)
+                      else
+                        nil
+                      end
+        if masks = tui_highlight_masks
+          masks[region.to_s] = region_mask.not_nil!
+        end
         convert_bam2msa(
           bam,
           ref,
@@ -212,7 +235,9 @@ class Bam2Msa < Admiral::Command
           annotator,
           annotation_writer,
           tui_rows,
-          tui_annotations
+          tui_annotations,
+          region_mask,
+          highlight_enabled
         )
       end
       if writer = vcf_writer
@@ -236,7 +261,8 @@ class Bam2Msa < Admiral::Command
     if tui_mode
       rows = tui_rows || [] of TuiData::Row
       notes = tui_annotations || {} of String => TuiData::ReadAnnotation
-      TuiView.run(TuiData::Data.new(rows, "inline"), notes, use_color: true)
+      masks = tui_highlight_masks || {} of String => Highlight::Mask
+      TuiView.run(TuiData::Data.new(rows, "inline"), notes, use_color: true, highlight_masks: masks)
     end
   end
 
@@ -314,6 +340,8 @@ class Bam2Msa < Admiral::Command
     annotation_writer : VariantAnnotation::Writer?,
     tui_rows : Array(TuiData::Row)?,
     tui_annotations : Hash(String, TuiData::ReadAnnotation)?,
+    region_mask : Highlight::Mask?,
+    highlight_enabled : Bool,
   )
     first_row = true
     msa_builder = if msa_mode
@@ -338,7 +366,7 @@ class Bam2Msa < Admiral::Command
       end
       args << bam << region.to_s
 
-      print_header(colorize_snp_indel, output_format) unless msa_mode || tui_rows
+      print_header(colorize_snp_indel, output_format, highlight_enabled) unless msa_mode || tui_rows
       Process.run("samtools", args, output: Process::Redirect::Pipe, error: Process::Redirect::Inherit) do |proc|
         while line = proc.output.gets
           first_row = process_sam_line(
@@ -358,7 +386,8 @@ class Bam2Msa < Admiral::Command
             annotator,
             annotation_writer,
             tui_rows,
-            tui_annotations
+            tui_annotations,
+            region_mask
           )
         end
       end
@@ -366,7 +395,7 @@ class Bam2Msa < Admiral::Command
         raise "error: samtools view failed for #{bam} #{region}"
       end
     else
-      print_header(colorize_snp_indel, output_format) unless msa_mode || tui_rows
+      print_header(colorize_snp_indel, output_format, highlight_enabled) unless msa_mode || tui_rows
       STDIN.each_line do |line|
         next if line.starts_with?("@")
         first_row = process_sam_line(
@@ -386,7 +415,8 @@ class Bam2Msa < Admiral::Command
           annotator,
           annotation_writer,
           tui_rows,
-          tui_annotations
+          tui_annotations,
+          region_mask
         )
       end
     end
@@ -414,6 +444,7 @@ class Bam2Msa < Admiral::Command
     annotation_writer : VariantAnnotation::Writer?,
     tui_rows : Array(TuiData::Row)?,
     tui_annotations : Hash(String, TuiData::ReadAnnotation)?,
+    region_mask : Highlight::Mask?,
   ) : Bool
     if builder = msa_builder
       collect_msa_line(
@@ -430,7 +461,8 @@ class Bam2Msa < Admiral::Command
         annotator,
         annotation_writer,
         tui_rows,
-        tui_annotations
+        tui_annotations,
+        region_mask
       )
       return first_row
     end
@@ -451,7 +483,8 @@ class Bam2Msa < Admiral::Command
       annotator,
       annotation_writer,
       tui_rows,
-      tui_annotations
+      tui_annotations,
+      region_mask
     )
   end
 
@@ -470,6 +503,7 @@ class Bam2Msa < Admiral::Command
     annotation_writer : VariantAnnotation::Writer?,
     tui_rows : Array(TuiData::Row)?,
     tui_annotations : Hash(String, TuiData::ReadAnnotation)?,
+    region_mask : Highlight::Mask?,
   ) : Nil
     msa = bam2msa_oneline(
       line,
@@ -485,7 +519,8 @@ class Bam2Msa < Admiral::Command
       vcf_writer,
       annotator,
       annotation_writer,
-      tui_annotations
+      tui_annotations,
+      nil
     )
     return if msa.nil?
     if rows = tui_rows
@@ -506,7 +541,7 @@ class Bam2Msa < Admiral::Command
     candidates.find { |path| File.exists?(path) }
   end
 
-  private def print_header(colorize_snp_indel : Int32, output_format : Int32)
+  private def print_header(colorize_snp_indel : Int32, output_format : Int32, highlight_enabled : Bool = false)
     if output_format == 1
       puts "#query_msa\tref_msa\tconsensus_msa\tref_cut_region\tquery_id\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR\tref_align_start\tref_align_end\tsoftclip_left\tsoftclip_right\tread_align_start\tread_align_end\tread_length"
     else
@@ -515,11 +550,12 @@ class Bam2Msa < Admiral::Command
                         else
                           "alignment(" + "Red".colorize.back(MISMATCH_COLOR).to_s + "->mismatch; " + "Blue".colorize.back(DELETION_COLOR).to_s + "->deletion; " + "Green".colorize.back(INSERTION_COLOR).to_s + "->insertion)"
                         end
+      alignment_title += " Yellow->ref-highlight" if highlight_enabled
       puts "#seq_type\tid\t#{alignment_title}\tconsensus\tr1_or_r2\tread_strand\tFLAG_in_Bam\tPOS_in_Bam\tMAPQ\tCIGAR\tref_align_start\tref_align_end\tsoftclip_left\tsoftclip_right\tread_align_start\tread_align_end\tread_length"
     end
   end
 
-  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil, tui_rows : Array(TuiData::Row)? = nil, tui_annotations : Hash(String, TuiData::ReadAnnotation)? = nil) : Bool
+  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil, tui_rows : Array(TuiData::Row)? = nil, tui_annotations : Hash(String, TuiData::ReadAnnotation)? = nil, region_mask : Highlight::Mask? = nil) : Bool
     return first_row if line.empty?
     msa = bam2msa_oneline(
       line,
@@ -535,7 +571,8 @@ class Bam2Msa < Admiral::Command
       vcf_writer,
       annotator,
       annotation_writer,
-      tui_annotations
+      tui_annotations,
+      region_mask
     )
     return first_row if msa.nil?
 
@@ -548,11 +585,20 @@ class Bam2Msa < Admiral::Command
       puts "#{msa.query_msa_color}\t#{msa.ref_msa_color}\t#{msa.consensus}\t#{msa.ref}:#{msa.ref_region}\t#{msa.query}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.ref_align_start}\t#{msa.ref_align_end}\t#{msa.softclip_left}\t#{msa.softclip_right}\t#{msa.read_align_start}\t#{msa.read_align_end}\t#{msa.read_length}"
     else
       if first_row
-        ref_fields = ["ref", "#{msa.ref}:#{msa.ref_region}", msa.ref_msa.gsub(msa.gap_char.to_s, "")] + [""] * 14
+        ref_sequence = msa.ref_msa.gsub(msa.gap_char.to_s, "")
+        ref_sequence = colorize_format2_ref(ref_sequence, region.start, region_mask, colorize_snp_indel)
+        ref_fields = ["ref", "#{msa.ref}:#{msa.ref_region}", ref_sequence] + [""] * 14
         if colorize_snp_indel == 0
           puts ref_fields.join("\t")
         else
-          puts ref_fields.map { |field| field.empty? ? field : field.colorize(:green).to_s }.join("\t")
+          colored = ref_fields.map_with_index do |field, index|
+            if index < 2 && !field.empty?
+              field.colorize(:green).to_s
+            else
+              field
+            end
+          end
+          puts colored.join("\t")
         end
       end
       puts "query\t#{msa.query}\t#{msa.query_msa_color}\t#{msa.consensus}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.ref_align_start}\t#{msa.ref_align_end}\t#{msa.softclip_left}\t#{msa.softclip_right}\t#{msa.read_align_start}\t#{msa.read_align_end}\t#{msa.read_length}"
@@ -561,7 +607,7 @@ class Bam2Msa < Admiral::Command
     false
   end
 
-  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil, tui_annotations : Hash(String, TuiData::ReadAnnotation)? = nil) : MSA?
+  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil, tui_annotations : Hash(String, TuiData::ReadAnnotation)? = nil, region_mask : Highlight::Mask? = nil) : MSA?
     arr = line.split('\t')
     return nil if arr.size < 11
 
@@ -776,7 +822,7 @@ class Bam2Msa < Admiral::Command
         end
       end
     end
-    MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, pos, ref_align_end, cigar.head_soft_clip, cigar.tail_soft_clip, read_align_start, read_align_end, read_length, gap_char, boundary_char, softclip_char, colorize_snp_indel)
+    MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, pos, ref_align_end, cigar.head_soft_clip, cigar.tail_soft_clip, read_align_start, read_align_end, read_length, gap_char, boundary_char, softclip_char, colorize_snp_indel, region_mask, region.start)
   end
 
 
@@ -810,43 +856,85 @@ class Bam2Msa < Admiral::Command
     end
   end
 
+
+  private def colorize_format2_ref(sequence : String, region_start : Int32,
+                                   region_mask : Highlight::Mask?,
+                                   colorize_snp_indel : Int32) : String
+    return sequence if colorize_snp_indel == 0 && region_mask.nil?
+    String.build do |io|
+      sequence.each_char_with_index do |char, index|
+        if mask = region_mask
+          if mask.covers?(region_start + index)
+            io << char.colorize.back(:yellow)
+            next
+          end
+        end
+        if colorize_snp_indel > 0
+          io << char.colorize(:green)
+        else
+          io << char
+        end
+      end
+    end
+  end
+
   struct MSA
     property ref, ref_region, ref_msa, query, query_msa, consensus, cigar, flag, pos, mapq, r1_or_r2, strand, ref_align_start, ref_align_end, softclip_left, softclip_right, read_align_start, read_align_end, read_length, gap_char, ref_msa_color, query_msa_color
 
-    def initialize(@ref : String, @ref_region : String, @ref_msa : String, @query : String, @query_msa : String, @consensus : String, @cigar : String, @flag : Int32, @pos : Int32, @mapq : Int32, @r1_or_r2 : String, @strand : String, @ref_align_start : Int32, @ref_align_end : Int32, @softclip_left : Int32, @softclip_right : Int32, @read_align_start : Int32, @read_align_end : Int32, @read_length : Int32, @gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32)
-      if colorize_snp_indel > 0
-        query_builder = String::Builder.new
-        ref_builder = String::Builder.new
-        qbytes = @query_msa.to_slice
-        rbytes = @ref_msa.to_slice
-        i = 0
-        while i < qbytes.size
-          qe = qbytes[i].unsafe_chr
-          re = rbytes[i].unsafe_chr
-          if qe == boundary_char || qe == softclip_char || re == boundary_char || re == softclip_char
-            query_builder << qe
-            ref_builder << re
-          elsif qe == gap_char
-            query_builder << qe.colorize.back(DELETION_COLOR).to_s
-            ref_builder << re.colorize.back(DELETION_COLOR).to_s
-          elsif re == gap_char
-            query_builder << qe.colorize.back(INSERTION_COLOR).to_s
-            ref_builder << re
-          elsif qe != re
-            query_builder << qe.colorize.back(MISMATCH_COLOR).to_s
-            ref_builder << re.colorize.back(MISMATCH_COLOR).to_s
-          else
-            query_builder << qe
-            ref_builder << re
-          end
-          i += 1
-        end
-        @query_msa_color = query_builder.to_s
-        @ref_msa_color = ref_builder.to_s
-      else
+    def initialize(@ref : String, @ref_region : String, @ref_msa : String, @query : String, @query_msa : String, @consensus : String, @cigar : String, @flag : Int32, @pos : Int32, @mapq : Int32, @r1_or_r2 : String, @strand : String, @ref_align_start : Int32, @ref_align_end : Int32, @softclip_left : Int32, @softclip_right : Int32, @read_align_start : Int32, @read_align_end : Int32, @read_length : Int32, @gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, ref_highlight : Highlight::Mask? = nil, region_start : Int32 = 1)
+      if colorize_snp_indel == 0 && ref_highlight.nil?
         @query_msa_color = @query_msa
         @ref_msa_color = @ref_msa
+        return
       end
+      query_builder = String::Builder.new
+      ref_builder = String::Builder.new
+      qbytes = @query_msa.to_slice
+      rbytes = @ref_msa.to_slice
+      i = 0
+      ref_pos = region_start
+      while i < qbytes.size
+        qe = qbytes[i].unsafe_chr
+        re = rbytes[i].unsafe_chr
+        ref_gap = re == @gap_char
+        highlighted = !ref_gap && ref_highlight.try(&.covers?(ref_pos))
+        if colorize_snp_indel > 0
+          if qe == boundary_char || qe == softclip_char || re == boundary_char || re == softclip_char
+            query_builder << qe
+          elsif qe == @gap_char
+            query_builder << qe.colorize.back(DELETION_COLOR).to_s
+          elsif ref_gap
+            query_builder << qe.colorize.back(INSERTION_COLOR).to_s
+          elsif qe != re
+            query_builder << qe.colorize.back(MISMATCH_COLOR).to_s
+          else
+            query_builder << qe
+          end
+        else
+          query_builder << qe
+        end
+        if highlighted
+          ref_builder << re.colorize.back(:yellow).to_s
+        elsif colorize_snp_indel > 0
+          if qe == boundary_char || qe == softclip_char || re == boundary_char || re == softclip_char
+            ref_builder << re
+          elsif qe == @gap_char
+            ref_builder << re.colorize.back(DELETION_COLOR).to_s
+          elsif ref_gap
+            ref_builder << re
+          elsif qe != re
+            ref_builder << re.colorize.back(MISMATCH_COLOR).to_s
+          else
+            ref_builder << re
+          end
+        else
+          ref_builder << re
+        end
+        ref_pos += 1 unless ref_gap
+        i += 1
+      end
+      @query_msa_color = query_builder.to_s
+      @ref_msa_color = ref_builder.to_s
     end
   end
 end

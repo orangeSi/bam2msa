@@ -6,6 +6,8 @@ VALUE_FLAGS = [
   "--measure-run-time",
   "--colorize-snp-indel",
   "--vcf",
+  "--highlight-ref",
+  "--highlight-ref-seq",
   "--output-format",
   "--gap-char",
   "--boundary-char",

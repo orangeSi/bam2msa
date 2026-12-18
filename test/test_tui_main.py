@@ -21,9 +21,9 @@ GFF = ROOT / "test/annotation/fixtures/test.gff3"
 
 @unittest.skipIf(os.name != "posix", "PTY tests require POSIX")
 class TuiMainPtyTest(unittest.TestCase):
-    def run_pty(self, args, send=b"q", timeout=15):
+    def run_pty(self, args, send=b"q", timeout=15, size=(24, 80)):
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", size[0], size[1], 0, 0))
         proc = subprocess.Popen(
             [str(BIN), *args],
             stdin=slave,
@@ -64,6 +64,48 @@ class TuiMainPtyTest(unittest.TestCase):
         self.assertEqual(rc, 0, output[-500:])
         visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", output)
         self.assertIn(b"bam2msa TUI", visible)
+        for token in (b"Legend:", b"m:MAPQ", b"v:variants", b"s:strand", b"r:reset"):
+            self.assertIn(token, visible)
+
+    def test_tui_help_overlay_includes_colors_and_filters(self):
+        rc, output = self.run_pty(
+            ["--tui", str(REF), str(COMBO), "chr1:1-200", "--no-color"],
+            send=b"?xq",
+        )
+        self.assertEqual(rc, 0, output[-500:])
+        visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", output)
+        self.assertIn(b"Colors", visible)
+        self.assertIn(b"Filters:", visible)
+        self.assertIn(b"Enter", visible)
+        self.assertIn(b"Esc", visible)
+
+    def test_tui_filter_prompt_is_visible(self):
+        rc, output = self.run_pty(
+            ["--tui", str(REF), str(COMBO), "chr1:1-200"],
+            send=b"/\rq",
+        )
+        self.assertEqual(rc, 0, output[-500:])
+        visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", output)
+        self.assertIn(b"Search read ID (Enter apply, Esc cancel)", visible)
+
+    def test_tui_highlight_legend_and_color_toggle(self):
+        rc, output = self.run_pty(
+            ["--tui", str(REF), str(COMBO), "chr1:1-200", "--highlight-ref", "chr1:1-5"],
+            send=b"q",
+        )
+        self.assertEqual(rc, 0, output[-500:])
+        visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", output)
+        self.assertIn(b"Ybg=ref-highlight", visible)
+        self.assertIn(b"38;5;0", output)
+        self.assertIn(b"43m", output)
+
+        rc, output = self.run_pty(
+            ["--tui", str(REF), str(COMBO), "chr1:1-200", "--highlight-ref", "chr1:1-5"],
+            send=b"cq",
+        )
+        self.assertEqual(rc, 0, output[-500:])
+        visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", output)
+        self.assertIn(b"colors off", visible)
 
     def test_tui_msa_and_annotation_without_output_file(self):
         rc, output = self.run_pty(

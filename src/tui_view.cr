@@ -1,4 +1,5 @@
 require "tui"
+require "./highlight"
 require "./tui_parser"
 
 lib LibC
@@ -10,6 +11,7 @@ class AlignmentTui < TUI::Widget
   @rows : Array(TuiData::Row)
   @filtered : Array(TuiData::Row)
   @annotations : Hash(String, TuiData::ReadAnnotation)
+  @highlight_masks : Hash(String, Highlight::Mask)
   @use_color : Bool
   @selected : Int32 = 0
   @top : Int32 = 0
@@ -25,16 +27,18 @@ class AlignmentTui < TUI::Widget
   @input_buffer : String = ""
 
   def initialize(data : TuiData::Data, annotations : Hash(String, TuiData::ReadAnnotation),
-                 use_color : Bool)
+                 use_color : Bool,
+                 highlight_masks : Hash(String, Highlight::Mask)? = nil)
     super(1, 1, 80, 24)
     @rows = data.rows
     @filtered = @rows.dup
     @annotations = annotations
+    @highlight_masks = highlight_masks || {} of String => Highlight::Mask
     @use_color = use_color
   end
 
   def status_hint : String
-    " q:quit j/k:read h/l:scroll v:variants s:strand /:search m:mapq r:reset i:details a:annotation c:color ?:help"
+    " /:ID  m:MAPQ  v:variants  s:strand  r:reset  ?:help | j/k:read h/l:scroll i:details q:quit"
   end
 
   def handle_key(ev : TUI::KeyEvent) : Bool
@@ -114,7 +118,7 @@ class AlignmentTui < TUI::Widget
   def render : Nil
     h = @height
     w = @width
-    if h < 8 || w < 25
+    if h < 9 || w < 25
       @buffer.set(0, 0, TUI::Term.fit("Terminal too small for bam2msa TUI", w))
       return
     end
@@ -136,22 +140,24 @@ class AlignmentTui < TUI::Widget
     selected_label = shown > 0 ? "#{@selected + 1}/#{shown}" : "0/0"
     header = " bam2msa TUI | #{region} | reads #{selected_label} (total #{@rows.size}) | cols #{@hscroll + 1}-#{@hscroll + seq_width} | #{status_text}"
     put(0, 0, header, TUI::Style.new(bold: true))
+    put(1, 0, legend_text, TUI::Style.new(dim: true))
 
     if row
       ruler = TuiData.build_ruler(row, @hscroll, seq_width)
-      put(1, prefix_width, ruler, TUI::Style.new(dim: true))
-      put(2, 0, "  #{pad_text("REF", id_width)}")
-      draw_sequence(2, prefix_width, row.ref_msa, nil, ref: true)
+      put(2, prefix_width, ruler, TUI::Style.new(dim: true))
+      put(3, 0, "  #{pad_text("REF", id_width)}")
+      draw_sequence(3, prefix_width, row.ref_msa, row, ref: true)
     end
 
+    list_start = 4
     detail_height = @show_detail ? 7 : 2
-    list_end = Math.max(4, h - detail_height)
-    list_rows = Math.max(1, list_end - 3)
+    list_end = Math.max(5, h - detail_height)
+    list_rows = Math.max(1, list_end - list_start)
 
     if @rows.empty?
-      put(4, 0, " No aligned reads in input")
+      put(list_start, 0, " No aligned reads in input")
     elsif @filtered.empty?
-      put(4, 0, " No reads match the current filter (press r to reset)")
+      put(list_start, 0, " No reads match the current filter (press r to reset)")
     else
       if @selected < @top
         @top = @selected
@@ -169,8 +175,8 @@ class AlignmentTui < TUI::Widget
         marker = selected ? ">" : " "
         label = "#{marker} #{pad_text(item.query_id, id_width - 1)}"
         style = selected ? TUI::Style.new(bold: true, reverse: true) : TUI::Style.new
-        put(3 + screen_index, 0, label, style)
-        draw_sequence(3 + screen_index, prefix_width, item.query_msa, item, ref: false)
+        put(list_start + screen_index, 0, label, style)
+        draw_sequence(list_start + screen_index, prefix_width, item.query_msa, item, ref: false)
         screen_index += 1
       end
     end
@@ -183,8 +189,18 @@ class AlignmentTui < TUI::Widget
     end
 
     if @input_mode
-      label = @input_mode == :search ? "Search read ID: " : "Minimum MAPQ: "
+      label = @input_mode == :search ? "Search read ID (Enter apply, Esc cancel): " : "Minimum MAPQ (Enter apply, Esc cancel): "
       put(h - 1, 0, label + @input_buffer + "_", TUI::Style.new(reverse: true))
+    end
+  end
+
+  private def legend_text : String
+    if @use_color
+      text = "Legend: X=red mismatch D=blue del I=magenta ins REF=green"
+      text += " Ybg=ref-highlight" unless @highlight_masks.empty?
+      text
+    else
+      "Legend: colors off (c to enable) | X=mismatch D=deletion I=insertion REF=reference"
     end
   end
 
@@ -277,18 +293,32 @@ class AlignmentTui < TUI::Widget
     finish = Math.min(sequence.size, start + max_cols)
     return if start >= finish
     if ref
-      style = @use_color ? TUI::Style.new(fg: TUI.color(:green)) : TUI::Style.new
-      @buffer.set(row, col, TUI::Term.apply(style, sequence[start...finish]))
+      if !@use_color || item.nil? || !@highlight_masks.has_key?(item.region)
+        style = @use_color ? TUI::Style.new(fg: TUI.color(:green)) : TUI::Style.new
+        @buffer.set(row, col, TUI::Term.apply(style, sequence[start...finish]))
+        return
+      end
+      mask = @highlight_masks[item.region]
+      coordinates = TuiData.reference_coordinates(item)
+      index = start
+      highlight_style = TUI::Style.new(fg: TUI.color(0), bg: TUI.color(:yellow))
+      reference_style = TUI::Style.new(fg: TUI.color(:green))
+      while index < finish
+        coordinate = index < coordinates.size ? coordinates[index] : nil
+        style = coordinate && mask.covers?(coordinate) ? highlight_style : reference_style
+        @buffer.set(row, col + index - start, TUI::Term.apply(style, sequence[index].to_s))
+        index += 1
+      end
+      return
+    end
+    if item.nil? || !@use_color
+      @buffer.set(row, col, sequence[start...finish])
       return
     end
     index = start
     while index < finish
       char = sequence[index]
-      marker = if item && index < item.consensus.size
-                 item.consensus[index]
-               else
-                 '='
-               end
+      marker = index < item.consensus.size ? item.consensus[index] : '='
       style = style_for(marker)
       @buffer.set(row, col + index - start, TUI::Term.apply(style, char.to_s))
       index += 1
@@ -323,22 +353,26 @@ class AlignmentTui < TUI::Widget
     lines = [
       "bam2msa TUI key help",
       "",
-      "q / Esc      quit / reset filter",
-      "j / Down     next read",
-      "k / Up       previous read",
-      "g / G        first / last read",
-      "PageUp/Down  page reads",
-      "h / l        scroll alignment columns",
-      "H / L        scroll large step",
-      "v            toggle only reads with SNP/indel",
-      "s            cycle strand filter: all / + / -",
-      "/            filter by read ID substring",
-      "m            filter by minimum MAPQ",
-      "r            reset all filters",
-      "i            toggle metadata/details panel",
-      "a            toggle annotation display",
-      "c            toggle colors",
-      "?            show this help",
+      "Colors (when enabled; c toggles):",
+      "  X = mismatch (red background)",
+      "  D = deletion (blue background)",
+      "  I = insertion (magenta background)",
+      "  REF = reference row (green foreground)",
+      "  Ybg = ref highlight (yellow background)",
+      "  ~ / s / other = boundary/softclip (yellow foreground)",
+      "",
+      "Filters:",
+      "  /  read ID substring (Enter apply, Esc cancel, Backspace delete)",
+      "  m  minimum MAPQ (empty resets; Enter apply, Esc cancel)",
+      "  v  only reads with SNP/insertion/deletion",
+      "  s  cycle strand: all / + / -",
+      "  r  reset all filters",
+      "  active filter is shown in the header",
+      "",
+      "Navigation:",
+      "  q quit | j/k or Up/Down read | g/G first/last | PgUp/PgDn page",
+      "  h/l or Left/Right scroll | H/L large scroll | i details | a annotation",
+      "  c color | ? help",
       "",
       "Press any key to return",
     ]
@@ -347,6 +381,7 @@ class AlignmentTui < TUI::Widget
       put(index, 0, line, index == 0 ? TUI::Style.new(bold: true) : TUI::Style.new)
     end
   end
+
 end
 
 
@@ -372,11 +407,12 @@ module TuiView
   end
 
   def self.run(data : TuiData::Data, annotations : Hash(String, TuiData::ReadAnnotation),
-               use_color : Bool = true) : Nil
+               use_color : Bool = true,
+               highlight_masks : Hash(String, Highlight::Mask)? = nil) : Nil
     ensure_interactive
     tty_handle = open_tty_input
     screen = TUI::Screen.new
-    view = AlignmentTui.new(data, annotations, use_color)
+    view = AlignmentTui.new(data, annotations, use_color, highlight_masks)
     nav = TUI::NavStack(TUI::Widget).new(view.as(TUI::Widget))
     runtime = TUI::Runtime.new(screen, nav, ->(ev : TUI::KeyEvent) {
       consumed = view.handle_key(ev)
