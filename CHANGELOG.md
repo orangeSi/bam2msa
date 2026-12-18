@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Added an independent stdlib-Python curses TUI (`scripts/bam2msa_tui.py`) for
+  browsing pairwise/MSA alignments over SSH/bash, with coordinate ruler,
+  variant coloring, read/strand/MAPQ/ID filters, and optional annotation
+  details.
+- Added `make tui-test` and included the TUI script in release archives.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added

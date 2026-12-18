@@ -19,8 +19,9 @@ for platform in linux-x86_64 linux-aarch64 macos-x86_64 macos-arm64; do
   mkdir -p "$stage"
   cp "$src" "$stage/bam2msa"
   cp README.md "$stage/README.md"
-  chmod +x "$stage/bam2msa"
-  tar -czf "$DIST/bam2msa-$TAG-$platform.tar.gz" -C "$stage" bam2msa README.md
+  cp scripts/bam2msa_tui.py "$stage/bam2msa_tui.py"
+  chmod +x "$stage/bam2msa" "$stage/bam2msa_tui.py"
+  tar -czf "$DIST/bam2msa-$TAG-$platform.tar.gz" -C "$stage" bam2msa bam2msa_tui.py README.md
   rm -rf "$stage"
 done
 

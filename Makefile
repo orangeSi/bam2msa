@@ -4,7 +4,7 @@ CRYSTAL_CACHE_DIR ?= /tmp/bam2msa-crystal-cache
 BIN ?= bin/bam2msa
 GOFASTA ?=
 
-.PHONY: build spec test msa-test color-test vcf-test annotation-test gofasta-cache-test vcf-gofasta-test annotation-gofasta-test gofasta-parity-test refresh-gofasta-cache positive release-check bench core-bench clean
+.PHONY: build spec test msa-test color-test vcf-test annotation-test tui-test gofasta-cache-test vcf-gofasta-test annotation-gofasta-test gofasta-parity-test refresh-gofasta-cache positive release-check bench core-bench clean
 
 build:
 	mkdir -p $(dir $(BIN)) $(CRYSTAL_CACHE_DIR)
@@ -22,6 +22,7 @@ test: build spec
 	BAM2MSA=$(abspath $(BIN)) sh test/colorize.sh
 	BAM2MSA=$(abspath $(BIN)) sh test/vcf.sh
 	BAM2MSA=$(abspath $(BIN)) sh test/annotation.sh
+	python3 test/test_bam2msa_tui.py
 	python3 test/test_gofasta_cache.py
 	GOFASTA="$(GOFASTA)" BAM2MSA=$(abspath $(BIN)) python3 test/vcf_gofasta.py
 	GOFASTA="$(GOFASTA)" BAM2MSA=$(abspath $(BIN)) sh test/gofasta_parity.sh
@@ -38,6 +39,9 @@ vcf-test: build
 
 annotation-test: build
 	BAM2MSA=$(abspath $(BIN)) sh test/annotation.sh
+
+tui-test:
+	python3 test/test_bam2msa_tui.py
 
 gofasta-cache-test:
 	python3 test/test_gofasta_cache.py
@@ -60,7 +64,7 @@ positive: build
 	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) sh test/positive/run.sh
 
-release-check: spec positive msa-test color-test vcf-test annotation-test gofasta-cache-test
+release-check: spec positive msa-test color-test vcf-test annotation-test tui-test gofasta-cache-test
 	BAM2MSA=$(abspath $(BIN)) python3 test/bench_positive.py --reps 3
 
 bench: build

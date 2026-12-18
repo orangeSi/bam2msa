@@ -44,18 +44,64 @@ access.
 ## Features
 
 - Region-based projection: only the requested reference interval is built.
-- Pairwise TSV output with optional colored SNP/indel display.
+- Pairwise TSV output in format 1 or format 2, with optional colored SNP/indel
+  display.
 - Deterministic reference-anchored global MSA output.
+- Optional per-read SNP/indel VCF output.
 - Optional per-read variant annotation from GFF3, GTF, and GenBank coding
   annotations, with genetic-code translation and combined per-read CDS
   protein-change summaries.
 - Point mutations, internal deletions, insertions, terminal insertions, and
   multiple insertion sites.
-- Multiple regions per invocation; each region gets an independent MSA block.
-- BAM, CRAM, and SAM-on-STDIN input.
-- Configurable gap, boundary, and soft-clip characters.
+- Full CIGAR operation handling: `M`, `=`, `X`, `I`, `D`, `N`, `S`, `H`, `P`.
+- Read filtering by primary/secondary/supplementary status and full-region
+  coverage, with configurable gap, boundary, and soft-clip characters.
+- Multiple regions per invocation; each region gets independent output.
+- BAM, CRAM, and SAM-on-STDIN input, including BAM/CRAM index discovery.
+- Pairwise alignment metadata and paired-end labels, including read strand,
+  read number, FLAG, position, MAPQ, CIGAR, reference alignment coordinates,
+  soft-clip lengths, read alignment coordinates, and read length.
+- Optional run-time diagnostics written to stderr.
+- Independent terminal TUI viewer (`scripts/bam2msa_tui.py`) for interactive
+  alignment browsing over SSH/bash, with optional annotation details.
 - Positive dataset covering gofasta, real BWA, SAMv1, CRISPResso2, and
   synthetic CIGAR cases.
+
+## Read selection and CIGAR handling
+
+The accepted reads and their metadata are:
+
+- Only reads whose reference name equals the requested region reference are
+  processed.
+- Unmapped reads are always skipped (`FLAG & 4`).
+- `--primary-only 1` (the default) skips secondary (`FLAG & 256`) and
+  supplementary (`FLAG & 2048`) records. `--primary-only 0` includes secondary
+  and supplementary records as well, but still skips unmapped reads.
+- Reads with `SEQ=*` are skipped.
+- Reads whose reference alignment does not overlap the requested region are
+  skipped.
+- `--span-whole-region-read-only 1` additionally keeps only reads whose
+  reference alignment starts at or before the region start and ends at or after
+  the region end.
+- Reads with CIGAR reference span zero are skipped.
+
+The following CIGAR operations are supported:
+
+| Operation | Alignment behavior |
+|---|---|
+| `M`, `=`, `X` | Consume query and reference; mismatches are shown as `X` in the consensus string |
+| `I` | Consume query only; shown as an insertion relative to reference |
+| `D` | Consume reference only; shown as a query gap/deletion |
+| `N` | Consume reference only; shown as a reference skip/deletion in alignments and omitted from VCF variant output |
+| `S` | Terminal soft clip; shown with `--softclip-char` where it overlaps the region |
+| `H` | Terminal hard clip; not shown in the alignment, but included in read-length and read-coordinate metadata |
+| `P` | Padding; consumes neither query nor reference and is ignored |
+
+`r1_or_r2` metadata is `se` (single-end), `read1`, or `read2`, based on the
+BAM FLAG bits. `read_strand` is `+` or `-`.
+
+Format 1 and format 2 emit rows in input BAM/SAM stream order; `--msa` emits
+reads in the same input order, with the reference row first.
 
 ## Requirements
 
@@ -65,6 +111,8 @@ access.
 - `make` and Python 3 for the test suite
 - `gofasta` is optional; parity outputs are cached under `test/cache/gofasta/`,
   so it is only needed on a cache miss or explicit cache refresh
+- Optional terminal TUI: Python 3 with the standard-library `curses` module
+  (no third-party Python packages)
 
 `samtools` is a runtime dependency and is **not bundled** in release archives.
 
@@ -219,6 +267,11 @@ STDIN supports exactly one region.
   - `sample.cram.crai`
   - `sample.crai`
 - `STDIN` must be used instead of `-`.
+- CRAM input uses the provided reference FASTA (`samtools view -T` internally).
+- `samtools` must be available in `PATH` for BAM/CRAM input and reference
+  header validation.
+- Region references must be present in the FASTA, and BAM/CRAM reference
+  lengths must match the FASTA.
 
 ## Output
 
@@ -228,7 +281,30 @@ STDIN supports exactly one region.
 #query_msa	ref_msa	consensus_msa	ref_cut_region	query_id	r1_or_r2	read_strand	FLAG_in_Bam	POS_in_Bam	MAPQ	CIGAR	ref_align_start	ref_align_end	softclip_left	softclip_right	read_align_start	read_align_end	read_length
 ```
 
-The trailing metadata columns are:
+Format 1 has 18 columns:
+
+| # | Column | Meaning |
+|---:|---|---|
+| 1 | `query_msa` | Query sequence projected onto the requested region |
+| 2 | `ref_msa` | Reference sequence projected onto the requested region |
+| 3 | `consensus_msa` | Per-position comparison: `=` match, `X` mismatch, `I` insertion, `D` deletion; boundary/soft-clip characters are preserved |
+| 4 | `ref_cut_region` | Reference name and region, as `chr:start-end` |
+| 5 | `query_id` | BAM/SAM query name |
+| 6 | `r1_or_r2` | `se`, `read1`, or `read2` |
+| 7 | `read_strand` | Read strand, `+` or `-` |
+| 8 | `FLAG_in_Bam` | Original SAM FLAG |
+| 9 | `POS_in_Bam` | 1-based leftmost alignment position from the SAM record |
+| 10 | `MAPQ` | Mapping quality |
+| 11 | `CIGAR` | Original CIGAR string |
+| 12 | `ref_align_start` | 1-based reference start of the aligned read |
+| 13 | `ref_align_end` | 1-based inclusive reference end of the aligned read |
+| 14 | `softclip_left` | Leading CIGAR soft-clip length |
+| 15 | `softclip_right` | Trailing CIGAR soft-clip length |
+| 16 | `read_align_start` | 1-based start of the aligned portion in the read's original orientation, including hard/soft clip offsets |
+| 17 | `read_align_end` | 1-based inclusive end of the aligned portion in the read's original orientation, including hard/soft clip offsets |
+| 18 | `read_length` | Original query length, including hard and soft clip lengths |
+
+Additional details for the trailing metadata columns are:
 
 - `ref_align_start`: 1-based reference start of the aligned read
 - `ref_align_end`: 1-based inclusive reference end
@@ -247,7 +323,19 @@ reference, not the region boundaries.
 ./bin/bam2msa reference.fa sample.bam chr1:1000-1200 --output-format 2
 ```
 
-Format 2 emits a `ref` row followed by `query` rows.
+Format 2 emits a `ref` row followed by `query` rows. It has 17 columns:
+
+```text
+#seq_type	id	alignment	consensus	r1_or_r2	read_strand	FLAG_in_Bam	POS_in_Bam	MAPQ	CIGAR	ref_align_start	ref_align_end	softclip_left	softclip_right	read_align_start	read_align_end	read_length
+```
+
+- The first column is `seq_type` (`ref` or `query`).
+- The `ref` row contains `id=ref:region`, the reference sequence for the region,
+  and empty metadata/consensus fields.
+- `query` rows contain `id=query_id`, the query alignment in `alignment`, the
+  comparison string in `consensus`, and the same metadata columns as format 1.
+- With colorization enabled, `ref` row fields are green and query alignments
+  use the same red/blue/magenta SNP/deletion/insertion colors as format 1.
 
 ### VCF output
 
@@ -270,7 +358,12 @@ Each VCF data row represents one SNP, insertion, or deletion in one read:
 - indels use a left anchor when available; at reference position 1 a right
   anchor is used
 - `--vcf -` is rejected because stdout is reserved for the alignment output
+- `--vcf` cannot overwrite the BAM/CRAM or reference FASTA; when annotation is
+  enabled it also cannot overwrite the annotation input or `--annotation-out`
+  path
 - `--vcf` can be combined with `--colorize-snp-indel`; VCF itself stays plain
+- `--vcf` writes through a temporary file and renames on success; failures clean
+  up the temporary file
 
 Example:
 
@@ -367,7 +460,7 @@ TSV is always plain text even when `--colorize-snp-indel 1` colorizes stdout.
 Validation and output safety:
 
 - `--annotation` and `--annotation-out` must be supplied together
-- `--annotation-out -` is rejected
+- `--annotation-out -` is rejected and `--annotation -` is rejected
 - `--annotation-out` must not overwrite the BAM/CRAM, reference FASTA,
   annotation input, or `--vcf` path
 - output uses a temporary file and atomic rename on success; failures remove
@@ -398,6 +491,8 @@ In MSA mode:
 - Insertions are left-aligned and right-padded with gaps.
 - Terminal insertions are supported in the final slot.
 - Boundary `~` and soft-clip `s` characters are converted to gaps.
+- An empty region still emits its reference-only FASTA record.
+- Duplicate query names are preserved; reads are not renamed.
 
 ## Colorized pairwise output
 
@@ -425,6 +520,91 @@ selected with `cut -f`, for example:
 contains color codes. Redirecting colorized output to a file preserves ANSI
 escapes; use `0` when plain text is required.
 
+## Run-time diagnostics
+
+Use `--measure-run-time 1` to write timing information to stderr without
+changing stdout:
+
+```bash
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 --measure-run-time 1 > /dev/null
+```
+
+The two diagnostics are:
+
+```text
+## read_fasta cost <seconds>
+## convert_bam2msa cost <seconds>
+```
+
+`read_fasta` covers reference loading and input validation; `convert_bam2msa`
+covers BAM conversion and output writing. `0` disables timing output.
+
+## Terminal TUI viewer
+
+`scripts/bam2msa_tui.py` is an independent, dependency-free curses TUI for
+quick alignment browsing over SSH/bash. It consumes bam2msa format-1 TSV,
+format-2 TSV, or `--msa` FASTA and can display an optional annotation TSV.
+
+```bash
+# From a pairwise TSV file
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 > pairs.tsv
+python3 scripts/bam2msa_tui.py pairs.tsv
+
+# Piped directly from bam2msa
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 \
+  | python3 scripts/bam2msa_tui.py
+
+# With annotation output
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 \
+  --annotation genes.gff3 --annotation-out variants.annotation.tsv \
+  > /dev/null
+python3 scripts/bam2msa_tui.py pairs.tsv --annotation variants.annotation.tsv
+
+# MSA FASTA input
+./bin/bam2msa reference.fa sample.bam chr1:1000-1200 --msa > region.fa
+python3 scripts/bam2msa_tui.py region.fa
+```
+
+The TUI displays:
+
+- a coordinate ruler derived from the requested genomic region
+- the reference row and all reads, with horizontal scrolling for long regions
+- mismatch, insertion, deletion, boundary, and soft-clip coloring
+- per-read metadata and optional `read_cds` / `variant` annotation details
+- current read index, filters, and alignment column range
+
+Key bindings:
+
+| Key | Action |
+|---|---|
+| `q` / `Esc` | Quit |
+| `j` / `k` or arrows | Next / previous read |
+| `g` / `G` | First / last read |
+| `PageUp` / `PageDown` | Page through reads |
+| `h` / `l` or left/right | Scroll alignment columns |
+| `H` / `L` | Scroll by a larger step |
+| `v` | Show only reads containing SNP/insertion/deletion |
+| `s` | Cycle strand filter: all / `+` / `-` |
+| `/` | Filter by read ID substring |
+| `m` | Filter by minimum MAPQ |
+| `r` | Reset all filters |
+| `i` | Toggle read metadata/details panel |
+| `a` | Toggle annotation display |
+| `c` | Toggle colors |
+| `?` | Show key help |
+
+Notes:
+
+- The TUI requires an interactive terminal (stdout must be a TTY).
+- Piped stdin is supported; the TUI reads the alignment data first, then
+  reopens `/dev/tty` for keyboard input.
+- `--no-color` disables colors; `c` toggles them at runtime.
+- Format-2 reference rows do not include insertion gap columns; the TUI
+  reconstructs the reference alignment from the query consensus and reference
+  sequence for display.
+- Input with colorized pairwise output is accepted; ANSI escapes are stripped
+  before parsing and the TUI applies its own styling.
+
 ## Character controls
 
 | Flag | Default | Meaning |
@@ -433,15 +613,16 @@ escapes; use `0` when plain text is required.
 | `--boundary-char` | `~` | Reference positions outside the read alignment |
 | `--softclip-char` | `s` | Terminal soft-clipped bases |
 
-These must be single non-DNA characters. In `--msa` mode, boundary and
-soft-clip characters are normalized to `--gap-char`.
+These must be single ASCII non-whitespace, non-control characters and must not
+be `A`, `C`, `G`, `T`, or `N`. In `--msa` mode, boundary and soft-clip
+characters are normalized to `--gap-char`.
 
 ## Main options
 
 | Option | Description |
 |---|---|
 | `--msa` | Emit aligned FASTA MSA instead of pairwise TSV |
-| `--output-format 1\|2` | Pairwise output layout |
+| `--output-format 1\|2` | Pairwise output layout; values other than 1 or 2 fail |
 | `--primary-only 0\|1` | Include all alignments or primary alignments only |
 | `--span-whole-region-read-only 0\|1` | Require reads to fully span the region |
 | `--colorize-snp-indel 0\|1` | Color pairwise output; 1 forces ANSI (SNP red, deletion blue, insertion magenta) |
@@ -472,12 +653,13 @@ make msa-test       # global MSA CLI tests
 make color-test     # color/pipe/cut tests
 make vcf-test       # per-read VCF tests against synthetic expected VCFs
 make annotation-test # GFF3/GTF/GenBank annotation integration tests
+make tui-test       # terminal TUI parser/filter tests
 make gofasta-cache-test # cache helper unit tests
 make vcf-gofasta-test # gofasta VCF cross-check using cache; calls gofasta on cache miss
 make annotation-gofasta-test # gofasta amino-acid cross-check using cache
 make gofasta-parity-test # gofasta toPairAlign parity using cache
 make refresh-gofasta-cache # rerun all live gofasta checks and rewrite test/cache/gofasta
-make release-check  # specs + MSA/color/VCF/annotation tests + 292 positive cases + timing
+make release-check  # specs + MSA/color/VCF/annotation/TUI tests + 292 positive cases + timing
 make bench          # single-read benchmarks
 make core-bench     # same-SAM core throughput benchmark
 ```
