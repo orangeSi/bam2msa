@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "scope": "positive/gofasta",
+  "id": "aln_pairwise_80_120",
+  "key": "b79a8d30bc6f1f7c619f2cd58ded5af6a355aff8913ca99e9b871f7dcb5f55c8",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "toPairAlign",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "--start",
+    "80",
+    "--end",
+    "120",
+    "-o",
+    "stdout"
+  ],
+  "key_values": {
+    "subcommand": "sam_toPairAlign",
+    "start": "80",
+    "end": "120"
+  },
+  "input_hashes": {
+    "sam": "62d028029df2fae7725175e6073486ac6c17022d990c515e047c85ded1a8ee06",
+    "ref": "17fb8199f768540a905051f0f47965cf1018da696c207ad318ef705cf132b2a2"
+  },
+  "returncode": 0,
+  "stdout": ">ref\nCGAAGCATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n>s1\nCGAAGTATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n>ref\nCGAAGCATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n>s2\nCGAAGCATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n>ref\nCGAAGCATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n>s3\nNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN\n>ref\nCGAAGCATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n>s4\nCGAAGCATGATCTCCGGTGAACTCGGCATACAGTGNNNNNN\n>ref\nCGAAGCATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n>s7\nCGAAGCATGANNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN\n>ref\nCGAAGCATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n>s8\nCGAAGCATGATCTCCAGTGAACTCGGCATACAGTGCGCCAA\n",
+  "stderr": "skipping unmapped read: s5\nignoring secondary mapping: s6\n"
+}

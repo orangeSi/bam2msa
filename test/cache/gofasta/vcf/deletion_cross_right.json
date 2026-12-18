@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "vcf",
+  "id": "deletion_cross_right",
+  "key": "2dd44bbbd9574b116865575d569e6b4415b0b04ccd26b949661d67f5a7f9165b",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>",
+    "--start",
+    "31",
+    "--end",
+    "80"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "region": "chr1:31-80",
+    "start": 31,
+    "end": 80
+  },
+  "input_hashes": {
+    "bam": "0661690d71a54ea792020115831ef0c41fbcc821ca67e3fbb97432f946233b71",
+    "ref": "4e07e4e382872219f762c9e45599d99a0dc2b7524394a8c2d9650a2323e72be5",
+    "gff": "3d9feb5295377da1ce7d3fa94f5dfb9b0dc266089570181f618720b1b0ffa318",
+    "sam": "362c363f750e7a70b909a966ccf6bfde606eac8e8124e0fc57406dce9b72bb3c"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\nr1,del:76:10\n",
+  "stderr": ""
+}

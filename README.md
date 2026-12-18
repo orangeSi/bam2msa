@@ -1,6 +1,6 @@
 # bam2msa
 
-**Current version: v0.9.0 (2026-12-17)**
+**Current version: v0.9.0 (2026-12-18)**
 
 `bam2msa` converts a BAM/CRAM alignment file into read-vs-reference alignments
 for a selected genomic region. It supports two alignment output modes and
@@ -63,7 +63,8 @@ access.
 - `samtools` available in `PATH`
 - An indexed BAM/CRAM for file input
 - `make` and Python 3 for the test suite
-- `gofasta` is optional and only used for live parity checks
+- `gofasta` is optional; parity outputs are cached under `test/cache/gofasta/`,
+  so it is only needed on a cache miss or explicit cache refresh
 
 `samtools` is a runtime dependency and is **not bundled** in release archives.
 
@@ -471,13 +472,30 @@ make msa-test       # global MSA CLI tests
 make color-test     # color/pipe/cut tests
 make vcf-test       # per-read VCF tests against synthetic expected VCFs
 make annotation-test # GFF3/GTF/GenBank annotation integration tests
-make vcf-gofasta-test # optional gofasta VCF cross-check (requires gofasta)
+make gofasta-cache-test # cache helper unit tests
+make vcf-gofasta-test # gofasta VCF cross-check using cache; calls gofasta on cache miss
+make annotation-gofasta-test # gofasta amino-acid cross-check using cache
+make gofasta-parity-test # gofasta toPairAlign parity using cache
+make refresh-gofasta-cache # rerun all live gofasta checks and rewrite test/cache/gofasta
 make release-check  # specs + MSA/color/VCF/annotation tests + 292 positive cases + timing
 make bench          # single-read benchmarks
 make core-bench     # same-SAM core throughput benchmark
 ```
 
 `make release-check` must pass before a release tag is created.
+
+Live gofasta parity results are cached in `test/cache/gofasta/`, keyed by the
+gofasta subcommand/arguments and SHA-256 hashes of the reference, SAM/BAM, and
+annotation inputs. Cache hits do not invoke gofasta, so the committed cache
+works offline. A cache miss (new or changed input data) requires `gofasta` via
+`PATH` or `GOFASTA=/path/to/gofasta`; to force regeneration use:
+
+```bash
+GOFASTA=/path/to/gofasta make refresh-gofasta-cache
+```
+
+The gofasta version is recorded in each cache entry metadata; refresh the cache
+after upgrading gofasta. `make core-bench` always runs gofasta live.
 
 ## Positive dataset
 

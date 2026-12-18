@@ -8,15 +8,14 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
+from gofasta_cache import GofastaCacheError, run_gofasta_cached
+
 ROOT = Path(__file__).resolve().parent.parent
 BIN = Path(os.environ.get("BAM2MSA", ROOT / "bin/bam2msa"))
-GOFASTA = os.environ.get("GOFASTA", "gofasta")
+GOFASTA = os.environ.get("GOFASTA") or None
 MANIFEST = ROOT / "test/positive/synthetic/manifest.tsv"
 REF_FASTA = ROOT / "test/positive/synthetic/ref.fa"
 
-if shutil.which(GOFASTA) is None and not Path(GOFASTA).is_file():
-    print(f"SKIP: gofasta not found: {GOFASTA}")
-    raise SystemExit(0)
 if shutil.which("samtools") is None:
     print("SKIP: samtools not found")
     raise SystemExit(0)
@@ -95,6 +94,8 @@ def main():
     mismatches = []
     boundary_exceptions = 0
     compared = 0
+    cache_hits = 0
+    gofasta_runs = 0
     with tempfile.TemporaryDirectory(prefix="bam2msa-vcf-gofasta-") as tmpdir:
         tmp = Path(tmpdir)
         for row in rows:
@@ -110,13 +111,23 @@ def main():
             sam_path = tmp / "reads.sam"
             with sam_path.open("wb") as out:
                 subprocess.run(["samtools", "view", "-h", str(ROOT / row["bam"])], stdout=out, check=True)
-            gof = subprocess.run(
-                [GOFASTA, "sam", "variants", "-s", str(sam_path), "-r", str(ref_path), "-a", str(gff_path),
-                 "--start", str(region_start), "--end", str(region_end)],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            )
-            if gof.returncode != 0:
-                raise SystemExit(f"gofasta failed for {row['id']}: {gof.stderr[:500]}")
+            try:
+                gof = run_gofasta_cached(
+                    "vcf",
+                    row["id"],
+                    ["sam", "variants", "-s", str(sam_path), "-r", str(ref_path),
+                     "-a", str(gff_path), "--start", str(region_start), "--end", str(region_end)],
+                    {"bam": ROOT / row["bam"], "ref": ref_path, "gff": gff_path, "sam": sam_path},
+                    {"subcommand": "sam_variants", "chrom": chrom, "region": row["region"],
+                     "start": region_start, "end": region_end},
+                    gofasta=GOFASTA,
+                )
+            except GofastaCacheError as exc:
+                raise SystemExit(str(exc))
+            if gof.cache_hit:
+                cache_hits += 1
+            else:
+                gofasta_runs += 1
             gof_events = parse_gofasta_mutations(gof.stdout)
             vcf_path = tmp / "out.vcf"
             bam = subprocess.run(
@@ -151,7 +162,11 @@ def main():
                 if filtered != expected:
                     mismatches.append((row["id"], query, "gofasta/VCF mismatch", expected, filtered))
                 compared += 1
-    print(f"gofasta/VCF comparisons: {compared} read records; boundary-only exceptions: {boundary_exceptions}")
+    print(
+        f"gofasta/VCF comparisons: {compared} read records; "
+        f"boundary-only exceptions: {boundary_exceptions}; "
+        f"cache hits: {cache_hits}; gofasta runs: {gofasta_runs}"
+    )
     if mismatches:
         for mismatch in mismatches[:30]:
             print("MISMATCH:", mismatch)

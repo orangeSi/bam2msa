@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "vcf",
+  "id": "insertion_inside",
+  "key": "12dac010a4cf40f3a514594ba55f89ad0b89bac5b5d7c8a47bb72eaef2dafb0e",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>",
+    "--start",
+    "1",
+    "--end",
+    "200"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "region": "chr1:1-200",
+    "start": 1,
+    "end": 200
+  },
+  "input_hashes": {
+    "bam": "902d42e9a331f5af876de306f6a6fdc8b077d5fd3a645998d92e024200f86101",
+    "ref": "4e07e4e382872219f762c9e45599d99a0dc2b7524394a8c2d9650a2323e72be5",
+    "gff": "3d9feb5295377da1ce7d3fa94f5dfb9b0dc266089570181f618720b1b0ffa318",
+    "sam": "5acc2b9bab250d24a1ef0793f7ad55c7766570eab367d5fe6dbcf2a950994cfb"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\nr1,ins:10:2\n",
+  "stderr": ""
+}

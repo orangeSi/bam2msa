@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "vcf",
+  "id": "grid_local_inside_secondary",
+  "key": "8d26b29bd9b8322c51e430420a54e0228e0d4845307bb76a235abb62074625f6",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>",
+    "--start",
+    "1",
+    "--end",
+    "150"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "region": "chr1:1-150",
+    "start": 1,
+    "end": 150
+  },
+  "input_hashes": {
+    "bam": "f7c984a7d81032aaa073ba54eb25a5bef771eb034ab0bc1e78fac1006edf136b",
+    "ref": "4e07e4e382872219f762c9e45599d99a0dc2b7524394a8c2d9650a2323e72be5",
+    "gff": "3d9feb5295377da1ce7d3fa94f5dfb9b0dc266089570181f618720b1b0ffa318",
+    "sam": "f90271a61c5116c0263567d8895c77c92c3bd4e3c1005294f9245fe96a4ed4bb"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\n",
+  "stderr": "ignoring secondary mapping: r1\n"
+}

@@ -1,15 +1,9 @@
 set -eu
-cd "$(dirname "$0")"
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+cd "$SCRIPT_DIR"
 
 BIN=${BAM2MSA:-../bin/bam2msa}
 GOFASTA=${GOFASTA:-}
-if [ -z "$GOFASTA" ]; then
-  GOFASTA=$(command -v gofasta 2>/dev/null || true)
-fi
-if [ -z "$GOFASTA" ] || ! command -v "$GOFASTA" >/dev/null 2>&1; then
-  echo "SKIP: gofasta not found; set GOFASTA=/path/to/gofasta" >&2
-  exit 0
-fi
 command -v samtools >/dev/null 2>&1 || { echo "SKIP: samtools not found" >&2; exit 0; }
 
 TMP=$(mktemp -d)
@@ -25,11 +19,22 @@ REGION="NC_045512.2_1bp_to_1680bp:${REGION_START}-${REGION_END}"
 awk -F '\t' 'NR>1{print $5"\t"$1}' "$TMP/bam2msa.out" | sort > "$TMP/bam2msa.tsv"
 awk -F '\t' 'NR>1{print $5}' "$TMP/bam2msa.out" | sort -u > "$TMP/ids"
 
-# gofasta is the positive control.
+# gofasta is the positive control; reuse the cache when inputs are unchanged.
 samtools view -h out.bwa.bam > "$TMP/sample.sam"
-if ! "$GOFASTA" sam toPairAlign -s "$TMP/sample.sam" -r ref.fa \
-    --start "$REGION_START" --end "$REGION_END" -o stdout \
-    > "$TMP/gofasta.fa" 2> "$TMP/gofasta.err"; then
+if ! python3 "$SCRIPT_DIR/gofasta_cache.py" run \
+    --scope parity \
+    --id lowbwa_15_43 \
+    --input ref=ref.fa \
+    --input bam=out.bwa.bam \
+    --input sam="$TMP/sample.sam" \
+    --key subcommand=sam_toPairAlign \
+    --key start="$REGION_START" \
+    --key end="$REGION_END" \
+    --gofasta "$GOFASTA" \
+    --stdout-file "$TMP/gofasta.fa" \
+    --stderr-file "$TMP/gofasta.err" \
+    -- sam toPairAlign -s "$TMP/sample.sam" -r ref.fa \
+       --start "$REGION_START" --end "$REGION_END" -o stdout; then
   echo "error: gofasta sam toPairAlign failed" >&2
   cat "$TMP/gofasta.err" >&2
   exit 1

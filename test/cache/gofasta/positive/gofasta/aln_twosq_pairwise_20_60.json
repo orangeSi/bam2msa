@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "scope": "positive/gofasta",
+  "id": "aln_twosq_pairwise_20_60",
+  "key": "bc8557e8199659d0271086604a9ed18b4b6c272b355324fa4d21130cbb3ba772",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "toPairAlign",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "--start",
+    "20",
+    "--end",
+    "60",
+    "-o",
+    "stdout"
+  ],
+  "key_values": {
+    "subcommand": "sam_toPairAlign",
+    "start": "20",
+    "end": "60"
+  },
+  "input_hashes": {
+    "sam": "1bf1bea5028293db62973a20f6d47723c10a38eda25661be0a0762f385cb5bac",
+    "ref": "17fb8199f768540a905051f0f47965cf1018da696c207ad318ef705cf132b2a2"
+  },
+  "returncode": 0,
+  "stdout": ">ref\nGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>s1\nGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>ref\nGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>s2\nGAAATCCGATC---GTGTATTGCGACTTGTTACATTCGTTA\n>ref\nGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>s3\nGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTG\n>ref\nGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>s4\nGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>ref\nGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>s7\nNNNNNNNNNNCGGTGTGTATCGCGACTTGTTACATTCGTTA\n>ref\nGAAATCCGATCGGTGTGTATTGCGA---CTTGTTACATTCGTTA\n>s8\nGAAATCCGATCGGTGTGTATTGCGAACGCTTGTTACATTCGTTA\n",
+  "stderr": "ignoring secondary mapping: s6\n"
+}

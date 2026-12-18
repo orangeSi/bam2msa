@@ -4,3 +4,5 @@ dist/
 raw/
 
 .worktrees/
+__pycache__/
+*.pyc

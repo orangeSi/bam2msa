@@ -13,6 +13,23 @@ query_id    Aligned_Sequence    Reference_Sequence
 
 `make test` runs the `small=1` subset; `make positive` runs everything.
 
+## gofasta result cache
+
+Live gofasta checks and the fixture regeneration scripts (`build_regions.py`)
+read cached gofasta output from `test/cache/gofasta/`. Cache entries are keyed
+by the gofasta subcommand/semantic arguments and content hashes of the input
+reference/SAM/BAM; unchanged inputs never invoke gofasta. A miss (new/changed
+data or a changed argument) requires `gofasta` via `PATH` or
+`GOFASTA=/path/to/gofasta`. Entries record the gofasta version, so refresh
+after upgrading gofasta:
+
+```bash
+GOFASTA=/path/to/gofasta make refresh-gofasta-cache
+```
+
+`test/bench_core.py` intentionally bypasses the cache because it measures live
+gofasta runtime.
+
 ## Sources
 
 ### gofasta (A)

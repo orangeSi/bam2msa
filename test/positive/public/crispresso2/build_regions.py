@@ -7,8 +7,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parents[2]))
+from gofasta_cache import GofastaCacheError, run_gofasta_cached
+
 ROOT = Path(__file__).resolve().parent
-GOF = os.environ.get("GOFASTA") or "gofasta"
+GOFASTA = os.environ.get("GOFASTA") or None
 BAM = ROOT / "bam/Both.Cas9.fastq.smallGenome.bam"
 REF = ROOT / "ref/smallGenome.fa"
 
@@ -91,14 +94,19 @@ def main():
             start_i, end_i = int(start), int(end)
             name = f"crispresso2_{ref}_{start}_{end}"
             raw = ROOT / "expected" / f"{name}.fa"
-            with open(raw, "w") as out:
-                p = subprocess.run(
-                    [GOF, "sam", "toPairAlign", "-s", str(sam), "-r", str(ref_files[ref]),
+            try:
+                result = run_gofasta_cached(
+                    "positive/crispresso2",
+                    name,
+                    ["sam", "toPairAlign", "-s", str(sam), "-r", str(ref_files[ref]),
                      "--start", start, "--end", end, "-o", "stdout"],
-                    stdout=out, stderr=subprocess.PIPE, text=True,
+                    {"bam": BAM, "ref": ref_files[ref], "sam": sam},
+                    {"subcommand": "sam_toPairAlign", "ref": ref, "start": start, "end": end},
+                    gofasta=GOFASTA,
                 )
-            if p.returncode:
-                raise SystemExit(f"gofasta failed for {name}:\n{p.stderr}")
+            except GofastaCacheError as exc:
+                raise SystemExit(str(exc))
+            raw.write_text(result.stdout)
             prefix = ROOT / "expected" / name
             subprocess.run([sys.executable, str(ROOT.parent / "gofasta/parse_gofasta.py"), str(raw), str(prefix)], check=True)
             filter_expected(prefix, overlap_ids(sam, ref, start_i, end_i))

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "vcf",
+  "id": "INS_SLOT_4",
+  "key": "7c59e437a948403e06b98ca0a34226e83dbea95ec7e2cacfba2b4e7da9b39256",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>",
+    "--start",
+    "1",
+    "--end",
+    "40"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "region": "chr1:1-40",
+    "start": 1,
+    "end": 40
+  },
+  "input_hashes": {
+    "bam": "85a0a66dc0bbb45a585064ce288d8c12eb4784f97590adfa68f0348b51695718",
+    "ref": "4e07e4e382872219f762c9e45599d99a0dc2b7524394a8c2d9650a2323e72be5",
+    "gff": "3d9feb5295377da1ce7d3fa94f5dfb9b0dc266089570181f618720b1b0ffa318",
+    "sam": "177c01bb1278bd46a68403063e29eda0b3999f65aa1c4645b07e1a383ed94945"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\nr1,ins:10:10\n",
+  "stderr": ""
+}

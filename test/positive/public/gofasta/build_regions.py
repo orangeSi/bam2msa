@@ -7,7 +7,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-GOF = os.environ.get("GOFASTA") or "gofasta"
+sys.path.insert(0, str(ROOT.parents[2]))
+from gofasta_cache import GofastaCacheError, run_gofasta_cached
+
+GOFASTA = os.environ.get("GOFASTA") or None
 
 
 def read_cigar_span(cigar):
@@ -65,14 +68,19 @@ def main():
         dataset, sam, start, end, small, note = line.split("\t")
         name = f"{dataset}_{start}_{end}"
         raw = ROOT / "expected" / f"{name}.fa"
-        with open(raw, "w") as out:
-            p = subprocess.run(
-                [GOF, "sam", "toPairAlign", "-s", str(ROOT / sam), "-r", str(ROOT / "ref/ref.fasta"),
+        try:
+            result = run_gofasta_cached(
+                "positive/gofasta",
+                name,
+                ["sam", "toPairAlign", "-s", str(ROOT / sam), "-r", str(ROOT / "ref/ref.fasta"),
                  "--start", start, "--end", end, "-o", "stdout"],
-                stdout=out, stderr=subprocess.PIPE, text=True,
+                {"sam": ROOT / sam, "ref": ROOT / "ref/ref.fasta"},
+                {"subcommand": "sam_toPairAlign", "start": start, "end": end},
+                gofasta=GOFASTA,
             )
-        if p.returncode != 0:
-            raise SystemExit(f"gofasta failed for {name}:\n{p.stderr}")
+        except GofastaCacheError as exc:
+            raise SystemExit(str(exc))
+        raw.write_text(result.stdout)
         prefix = ROOT / "expected" / name
         subprocess.run([sys.executable, str(ROOT / "parse_gofasta.py"), str(raw), str(prefix)], check=True)
         keep = overlapping_ids(ROOT / sam, int(start), int(end))

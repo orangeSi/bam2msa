@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "vcf",
+  "id": "DEL_SPAN_2",
+  "key": "712141a4a75584f7489cda17fb457174609e2eefc440c4501f60b442ce096f60",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>",
+    "--start",
+    "1",
+    "--end",
+    "40"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "region": "chr1:1-40",
+    "start": 1,
+    "end": 40
+  },
+  "input_hashes": {
+    "bam": "02c79d3aaa6efec202ba0a2986a6696fc97bb7d72224d28ac3672e1092dcaa50",
+    "ref": "4e07e4e382872219f762c9e45599d99a0dc2b7524394a8c2d9650a2323e72be5",
+    "gff": "3d9feb5295377da1ce7d3fa94f5dfb9b0dc266089570181f618720b1b0ffa318",
+    "sam": "ea2505be440b9da1ee653a746d535125964aad347020b116a510fb749324e69b"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\nr1,del:11:3\n",
+  "stderr": ""
+}

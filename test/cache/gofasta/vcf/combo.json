@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "vcf",
+  "id": "combo",
+  "key": "24c981a435aee4a0ff00d93ed311ead7104bdebd4046f4d9d37f4257f1642a6f",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>",
+    "--start",
+    "1",
+    "--end",
+    "200"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "region": "chr1:1-200",
+    "start": 1,
+    "end": 200
+  },
+  "input_hashes": {
+    "bam": "8e2b2cf80ccebb922b153f055dfe61d44e58889acfea8495f08b67aaf1179d81",
+    "ref": "4e07e4e382872219f762c9e45599d99a0dc2b7524394a8c2d9650a2323e72be5",
+    "gff": "3d9feb5295377da1ce7d3fa94f5dfb9b0dc266089570181f618720b1b0ffa318",
+    "sam": "690018532fa7acf3f3ad3bb6dbac1c6af42b27606d930b1d3e3a4a23e76f908f"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\nr1,ins:10:2|nuc:T21C|nuc:A22T|nuc:G23A|nuc:T24G|nuc:A25T|nuc:G26A|nuc:C28G|nuc:T29C|nuc:A30T|nuc:T31A|nuc:G32T|nuc:C33G|nuc:G34C|nuc:T35G|nuc:A36T|nuc:C37A|nuc:T38C|nuc:G39T|nuc:T40G|nuc:C41T|nuc:G44C|nuc:T45G|nuc:C47T|nuc:G49C|nuc:T50G|nuc:A51T|nuc:C52A|nuc:G53C|nuc:A54G|nuc:G56A|nuc:C57G|nuc:G58C|nuc:A59G|nuc:G60A|del:71:2\n",
+  "stderr": ""
+}

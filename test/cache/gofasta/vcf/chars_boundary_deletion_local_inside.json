@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "vcf",
+  "id": "chars_boundary_deletion_local_inside",
+  "key": "22de7e7e20adb7d8502aa7b30469bb7c3a03fee0d3accfe556211682403de764",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>",
+    "--start",
+    "1",
+    "--end",
+    "150"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "region": "chr1:1-150",
+    "start": 1,
+    "end": 150
+  },
+  "input_hashes": {
+    "bam": "047af646ad160558ee4cd504ca882f69519f2da1c6046c1bafdd548177b63532",
+    "ref": "4e07e4e382872219f762c9e45599d99a0dc2b7524394a8c2d9650a2323e72be5",
+    "gff": "3d9feb5295377da1ce7d3fa94f5dfb9b0dc266089570181f618720b1b0ffa318",
+    "sam": "908dd567d77c07ce876edb0121901fd8e211b6c58f0e0b88035b306df67d1e4a"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\nr1,del:30:2\n",
+  "stderr": ""
+}

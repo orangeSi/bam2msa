@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.9.0] - 2026-12-17
+## [0.9.0] - 2026-12-18
 
 ### Added
 
@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Added `test/annotation.sh` and GFF3/GTF/GenBank fixtures covering expected annotation output, stdout/MSA/VCF parity, explicit format and genetic-code flags, and preflight failures.
 - Added `annotation-test` to `make test` and `make release-check`.
+- Added a content-hashed gofasta result cache in `test/cache/gofasta/` for live
+  VCF/annotation/pairwise checks and fixture regeneration; cache hits avoid
+  gofasta, while new or changed inputs require gofasta on a cache miss.
+- Added `gofasta-cache-test`, `gofasta-parity-test`, and
+  `refresh-gofasta-cache` Makefile targets plus cache unit tests.
 
 ## [0.8.0] - 2026-12-10
 

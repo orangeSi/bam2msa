@@ -8,13 +8,12 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
+from gofasta_cache import GofastaCacheError, run_gofasta_cached
+
 ROOT = Path(__file__).resolve().parent.parent
 BIN = Path(os.environ.get("BAM2MSA", ROOT / "bin/bam2msa"))
-GOFASTA = os.environ.get("GOFASTA", "gofasta")
+GOFASTA = os.environ.get("GOFASTA") or None
 
-if shutil.which(GOFASTA) is None:
-    print(f"SKIP: gofasta not found or not executable: {GOFASTA}")
-    raise SystemExit(0)
 if shutil.which("samtools") is None:
     print("SKIP: samtools not found")
     raise SystemExit(0)
@@ -164,24 +163,18 @@ def main():
         sam_path = tmp / "sample.sam"
         write_sam(sam_path, reads)
 
-        gof = subprocess.run(
-            [
-                GOFASTA,
-                "sam",
-                "variants",
-                "-s",
-                str(sam_path),
-                "-r",
-                str(ref_path),
-                "-a",
-                str(gff_path),
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        if gof.returncode != 0:
-            raise SystemExit(f"gofasta failed: {gof.stderr[:500]}")
+        try:
+            gof = run_gofasta_cached(
+                "annotation",
+                "annotation_gofasta",
+                ["sam", "variants", "-s", str(sam_path), "-r", str(ref_path),
+                 "-a", str(gff_path)],
+                {"ref": ref_path, "gff": gff_path, "sam": sam_path},
+                {"subcommand": "sam_variants", "chrom": "chr1", "start": 1, "end": REF_LEN},
+                gofasta=GOFASTA,
+            )
+        except GofastaCacheError as exc:
+            raise SystemExit(str(exc))
         gof_aa, gof_raw = parse_gofasta_aa(gof.stdout)
 
         unsorted_bam = tmp / "sample.unsorted.bam"
@@ -296,7 +289,8 @@ def main():
 
     print(
         f"gofasta/bam2msa aa comparisons: {compared} records; "
-        f"boundary-indel exceptions: {boundary_exceptions}"
+        f"boundary-indel exceptions: {boundary_exceptions}; "
+        f"cache: {'hit' if gof.cache_hit else 'miss'}"
     )
     if mismatches:
         for mismatch in mismatches[:30]:

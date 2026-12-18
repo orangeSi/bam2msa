@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "scope": "positive/gofasta",
+  "id": "aln_twosq_pairwise_1_20",
+  "key": "b8a64bd57b0e9fd93caa7e6d00bf6abac4f830fbb357713320d8412d6dc45054",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "toPairAlign",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "--start",
+    "1",
+    "--end",
+    "20",
+    "-o",
+    "stdout"
+  ],
+  "key_values": {
+    "subcommand": "sam_toPairAlign",
+    "start": "1",
+    "end": "20"
+  },
+  "input_hashes": {
+    "sam": "1bf1bea5028293db62973a20f6d47723c10a38eda25661be0a0762f385cb5bac",
+    "ref": "17fb8199f768540a905051f0f47965cf1018da696c207ad318ef705cf132b2a2"
+  },
+  "returncode": 0,
+  "stdout": ">ref\nGACAGAAGCTATGATCTCAG\n>s1\nGACAGAAGCTATGGTCTCAG\n>ref\nGACAGAAGCTATGATCTCAG\n>s2\nGACAGAAGCTATGATCTCAG\n>ref\nGACAGAAGCTATGATCTCAG\n>s3\nGACAGAAGCTATGATCTCAG\n>ref\nGACAGAAGCTATGATCTCAG\n>s4\nNNNNGAAGCTATGATCTCAG\n>ref\nGACAGAAGCTATGATCTCAG\n>s7\nNNNNNNNNNNNNNNNNNNNN\n>ref\nGACAGAAGCTATGATCTCAG\n>s8\nGACAGAAGCTATGATCTCAG\n",
+  "stderr": "ignoring secondary mapping: s6\n"
+}

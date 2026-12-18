@@ -4,7 +4,7 @@ CRYSTAL_CACHE_DIR ?= /tmp/bam2msa-crystal-cache
 BIN ?= bin/bam2msa
 GOFASTA ?=
 
-.PHONY: build spec test msa-test color-test vcf-test annotation-test vcf-gofasta-test annotation-gofasta-test positive release-check bench core-bench clean
+.PHONY: build spec test msa-test color-test vcf-test annotation-test gofasta-cache-test vcf-gofasta-test annotation-gofasta-test gofasta-parity-test refresh-gofasta-cache positive release-check bench core-bench clean
 
 build:
 	mkdir -p $(dir $(BIN)) $(CRYSTAL_CACHE_DIR)
@@ -22,21 +22,10 @@ test: build spec
 	BAM2MSA=$(abspath $(BIN)) sh test/colorize.sh
 	BAM2MSA=$(abspath $(BIN)) sh test/vcf.sh
 	BAM2MSA=$(abspath $(BIN)) sh test/annotation.sh
-	@if [ -n "$(GOFASTA)" ] || command -v gofasta >/dev/null 2>&1; then \
-		GOFASTA="$${GOFASTA:-$$(command -v gofasta)}" BAM2MSA=$(abspath $(BIN)) python3 test/vcf_gofasta.py; \
-	else \
-		echo "SKIP: gofasta VCF positive control not requested"; \
-	fi
-	@if [ -n "$(GOFASTA)" ] || command -v gofasta >/dev/null 2>&1; then \
-		GOFASTA="$${GOFASTA:-$$(command -v gofasta)}" BAM2MSA=$(abspath $(BIN)) sh test/gofasta_parity.sh; \
-	else \
-		echo "SKIP: live gofasta parity not requested; vendored gofasta expected outputs are used by test/positive"; \
-	fi
-	@if [ -n "$(GOFASTA)" ] || command -v gofasta >/dev/null 2>&1; then \
-		GOFASTA="$${GOFASTA:-$$(command -v gofasta)}" BAM2MSA=$(abspath $(BIN)) python3 test/annotation_gofasta.py; \
-	else \
-		echo "SKIP: gofasta annotation cross-check not requested"; \
-	fi
+	python3 test/test_gofasta_cache.py
+	GOFASTA="$(GOFASTA)" BAM2MSA=$(abspath $(BIN)) python3 test/vcf_gofasta.py
+	GOFASTA="$(GOFASTA)" BAM2MSA=$(abspath $(BIN)) sh test/gofasta_parity.sh
+	GOFASTA="$(GOFASTA)" BAM2MSA=$(abspath $(BIN)) python3 test/annotation_gofasta.py
 
 msa-test: build
 	BAM2MSA=$(abspath $(BIN)) sh test/msa.sh
@@ -50,17 +39,28 @@ vcf-test: build
 annotation-test: build
 	BAM2MSA=$(abspath $(BIN)) sh test/annotation.sh
 
+gofasta-cache-test:
+	python3 test/test_gofasta_cache.py
+
 vcf-gofasta-test: build
-	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(if $(GOFASTA),$(GOFASTA),gofasta)" python3 test/vcf_gofasta.py
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(GOFASTA)" python3 test/vcf_gofasta.py
 
 annotation-gofasta-test: build
-	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(if $(GOFASTA),$(GOFASTA),gofasta)" python3 test/annotation_gofasta.py
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(GOFASTA)" python3 test/annotation_gofasta.py
+
+gofasta-parity-test: build
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(GOFASTA)" sh test/gofasta_parity.sh
+
+refresh-gofasta-cache: build
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(if $(GOFASTA),$(GOFASTA),gofasta)" GOFASTA_CACHE_REFRESH=1 python3 test/vcf_gofasta.py
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(if $(GOFASTA),$(GOFASTA),gofasta)" GOFASTA_CACHE_REFRESH=1 sh test/gofasta_parity.sh
+	BAM2MSA=$(abspath $(BIN)) GOFASTA="$(if $(GOFASTA),$(GOFASTA),gofasta)" GOFASTA_CACHE_REFRESH=1 python3 test/annotation_gofasta.py
 
 positive: build
 	python3 test/positive/check_coverage.py
 	BAM2MSA=$(abspath $(BIN)) sh test/positive/run.sh
 
-release-check: spec positive msa-test color-test vcf-test annotation-test
+release-check: spec positive msa-test color-test vcf-test annotation-test gofasta-cache-test
 	BAM2MSA=$(abspath $(BIN)) python3 test/bench_positive.py --reps 3
 
 bench: build

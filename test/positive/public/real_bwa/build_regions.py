@@ -2,8 +2,10 @@
 """Generate expected pairalign MSAs for the real BWA demo BAM with gofasta v1.2.3."""
 import os, re, subprocess, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parents[2]))
+from gofasta_cache import GofastaCacheError, run_gofasta_cached
 ROOT=Path(__file__).resolve().parent
-GOF=os.environ.get('GOFASTA') or 'gofasta'
+GOFASTA=os.environ.get('GOFASTA') or None
 
 def span(cigar):
     return sum(int(n) for n,op in re.findall(r'(\d+)([MIDNSHP=X])',cigar) if op in 'MDN=X')
@@ -39,9 +41,17 @@ def main():
         start,end,small,note=line.split('\t')
         name=f'real_bwa_{start}_{end}'
         raw=ROOT/'expected'/f'{name}.fa'
-        with open(raw,'w') as out:
-            p=subprocess.run([GOF,'sam','toPairAlign','-s',str(ROOT/'source.sam'),'-r',str(ROOT/'ref/ref.fa'),'--start',start,'--end',end,'-o','stdout'],stdout=out,stderr=subprocess.PIPE,text=True)
-        if p.returncode: raise SystemExit(p.stderr)
+        try:
+            result=run_gofasta_cached(
+                'positive/real_bwa', name,
+                ['sam','toPairAlign','-s',str(ROOT/'source.sam'),'-r',str(ROOT/'ref/ref.fa'),'--start',start,'--end',end,'-o','stdout'],
+                {'sam': ROOT/'source.sam', 'ref': ROOT/'ref/ref.fa'},
+                {'subcommand':'sam_toPairAlign','start':start,'end':end},
+                gofasta=GOFASTA,
+            )
+        except GofastaCacheError as exc:
+            raise SystemExit(str(exc))
+        raw.write_text(result.stdout)
         prefix=ROOT/'expected'/name
         subprocess.run([sys.executable,str(ROOT.parent/'gofasta/parse_gofasta.py'),str(raw),str(prefix)],check=True)
         filter_files(prefix, overlap_ids(int(start),int(end)))

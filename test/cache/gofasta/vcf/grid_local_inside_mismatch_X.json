@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "vcf",
+  "id": "grid_local_inside_mismatch_X",
+  "key": "7aeb3cfe9439839b0cde0f9a95d60a60052a580116d49c45e781a649bcc137af",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>",
+    "--start",
+    "1",
+    "--end",
+    "150"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "region": "chr1:1-150",
+    "start": 1,
+    "end": 150
+  },
+  "input_hashes": {
+    "bam": "ca192b4822b3df14ce4f565fb52a0f98d16955150b4f4d66486b95c1e1b713ff",
+    "ref": "4e07e4e382872219f762c9e45599d99a0dc2b7524394a8c2d9650a2323e72be5",
+    "gff": "3d9feb5295377da1ce7d3fa94f5dfb9b0dc266089570181f618720b1b0ffa318",
+    "sam": "2c873ce60d79362ade98f57b4737edc3878f8e450c41add0ae3f661478b83935"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\nr1,nuc:T20A|nuc:T21C|nuc:A22C|nuc:G23C|nuc:T24C|nuc:A25C|nuc:G26A|nuc:G27A|nuc:T29C|nuc:A30G|nuc:T31A|nuc:G32T|nuc:G34A|nuc:T35G|nuc:A36C|nuc:C37G|nuc:T38G|nuc:G39T|nuc:C41A|nuc:C42G|nuc:C43T|nuc:G44A|nuc:T45G|nuc:T46G|nuc:C48T|nuc:G49A|nuc:A51G|nuc:A54T|nuc:G56C|nuc:C57T|nuc:A59T|nuc:G60C|nuc:T61C|nuc:A62C|nuc:T63G|nuc:C64T|nuc:G65T|nuc:T66C|nuc:T68G|nuc:C69T|nuc:G70A|nuc:A71C|nuc:C72G|nuc:C73A|nuc:T75G|nuc:A76C|nuc:C77G|nuc:T78A|nuc:A79G|nuc:A80T|nuc:G81A|nuc:G82T|nuc:T83C|nuc:T84G|nuc:G85T|nuc:C87T|nuc:A89G|nuc:G91C|nuc:A92C|nuc:T93A|nuc:G94T|nuc:T96C|nuc:T98A|nuc:T100G|nuc:C101G|nuc:C103T|nuc:C104G|nuc:T105C|nuc:G106C|nuc:G108A|nuc:C109A|nuc:G111A|nuc:A112T|nuc:C113G|nuc:G114A|nuc:A115T|nuc:G116T|nuc:A117T|nuc:G118A|nuc:G119T\n",
+  "stderr": ""
+}

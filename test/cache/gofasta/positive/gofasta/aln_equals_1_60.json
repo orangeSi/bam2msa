@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "scope": "positive/gofasta",
+  "id": "aln_equals_1_60",
+  "key": "619dc5056e85ffefaef57b25c67bbd27812b9bb0d6128a613447e49c821a9f63",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "toPairAlign",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "--start",
+    "1",
+    "--end",
+    "60",
+    "-o",
+    "stdout"
+  ],
+  "key_values": {
+    "subcommand": "sam_toPairAlign",
+    "start": "1",
+    "end": "60"
+  },
+  "input_hashes": {
+    "sam": "0e50b05bc5e722e27762ddce7981ed7145cab2dcf68ea7a5e4b58dd28e247f5c",
+    "ref": "17fb8199f768540a905051f0f47965cf1018da696c207ad318ef705cf132b2a2"
+  },
+  "returncode": 0,
+  "stdout": ">ref\nGACAGAAGCTATGATCTCAGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>e1\n==============================GGTGTGTATTGCGACTTGTCACATTCGTTA\n>ref\nGACAGAAGCTATGATCTCAGAAATCCGATCGGTGTGTATTGCGACTTGTTACATTCGTTA\n>e2\nGACAGAAGCTATGATCTCAAAAATCCGATC---==========ACTTGTTACATTCGTTA\n>ref\nGACAGAAGCTATGATCTCAGAAATCCGATCGGTGTGTATTGCGA---CTTGTTACATTCGTTA\n>e3\nGACAGAAGCTATGATCTCAGAAATCCGATCGGTGTGTATTGCGA==GCTTGTTACATTCGTTA\n",
+  "stderr": ""
+}

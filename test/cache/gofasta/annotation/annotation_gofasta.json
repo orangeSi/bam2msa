@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "scope": "annotation",
+  "id": "annotation_gofasta",
+  "key": "8db6b8c9fc85740cdedffcd8721b953343bc24c65f83c014632c388db77ebc48",
+  "gofasta_version": "gofasta version 1.2.3",
+  "args": [
+    "sam",
+    "variants",
+    "-s",
+    "<sam>",
+    "-r",
+    "<ref>",
+    "-a",
+    "<gff>"
+  ],
+  "key_values": {
+    "subcommand": "sam_variants",
+    "chrom": "chr1",
+    "start": 1,
+    "end": 60
+  },
+  "input_hashes": {
+    "ref": "b809028488389a6b1effa05143fe03a4f3a4d6d5cd5f7da565d1035936bd8756",
+    "gff": "f6fa9440a9df8361b4cda154235cb54283de22f15e1c480ff5cde44832b62178",
+    "sam": "c506cd090e2385cc4391be6f6f945d98ae873d343b9a6126a5c5366e3e9cf38a"
+  },
+  "returncode": 0,
+  "stdout": "query,mutations\nsnp_missense,aa:GeneOne:A2V\nsnp_multi,aa:GeneOne:A2V|aa:GeneOne:D6A\nsnp_same_codon,aa:GeneOne:A2I\nsnp_nonsense,aa:GeneOne:F4*\nsnp_start_lost,aa:GeneOne:M1L\nsnp_stop_lost,aa:GeneOne:*10Q\nnoncoding,nuc:G35A\nboundary_del_start,\nboundary_del_end,del:28:3\nboundary_ins_start,ins:0:3\nboundary_ins_end,ins:30:3\n",
+  "stderr": ""
+}
