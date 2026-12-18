@@ -77,7 +77,7 @@ class Bam2Msa < Admiral::Command
     default: 0_i32,
     description: "override NCBI genetic code table; 0 uses annotation or table 1"
   define_help description: "convert bam to msa format for alignment file"
-  define_version "0.9.0"
+  define_version "0.10.0"
 
   def run
     STDOUT.flush_on_newline = false

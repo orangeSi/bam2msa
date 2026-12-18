@@ -32,7 +32,7 @@ def main(args : Array(String)) : Int32
       puts usage
       return 0
     when "--version"
-      puts "bam2msa-tui 0.9.0"
+      puts "bam2msa-tui 0.10.0"
       return 0
     when "--no-color"
       use_color = false

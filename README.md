@@ -1,6 +1,6 @@
 # bam2msa
 
-**Current version: v0.9.0 (2026-12-18)**
+**Current version: v0.10.0 (2026-12-18)**
 
 `bam2msa` converts a BAM/CRAM alignment file into read-vs-reference alignments
 for a selected genomic region. It supports two alignment output modes and
@@ -15,7 +15,16 @@ optional variant annotation:
 The implementation is written in Crystal and uses `samtools` for BAM/CRAM
 access.
 
-## What changed in v0.9.0
+## What changed in v0.10.0
+
+- Added the interactive Crystal TUI (`bin/bam2msa-tui`) and direct
+  `bam2msa --tui` mode, plus the Python `curses` fallback (`scripts/bam2msa_tui.py`).
+- Added `--highlight-ref` and `--highlight-ref-seq` reference highlighting for
+  pairwise/TUI ref rows, including yellow ref highlighting and TUI color legend.
+- Added persistent TUI color/filter help, expanded `?` help, and visible
+  search/MAPQ input prompts.
+
+### Earlier changes in v0.9.0
 
 - Added `--annotation PATH` and `--annotation-out PATH` for optional per-read
   variant annotation against GFF3, GTF, or GenBank coding annotations.

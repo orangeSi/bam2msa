@@ -742,7 +742,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="optional bam2msa annotation TSV to display read details",
     )
     parser.add_argument("--no-color", action="store_true", help="disable colors")
-    parser.add_argument("--version", action="version", version="bam2msa-tui 0.9.0")
+    parser.add_argument("--version", action="version", version="bam2msa-tui 0.10.0")
     args = parser.parse_args(argv)
 
     try:
