@@ -62,8 +62,8 @@ access.
   read number, FLAG, position, MAPQ, CIGAR, reference alignment coordinates,
   soft-clip lengths, read alignment coordinates, and read length.
 - Optional run-time diagnostics written to stderr.
-- Independent terminal TUI viewer (`scripts/bam2msa_tui.py`) for interactive
-  alignment browsing over SSH/bash, with optional annotation details.
+- Independent terminal TUI viewer (`bin/bam2msa-tui`, plus `bam2msa --tui`) for
+  interactive alignment browsing over SSH/bash, with optional annotation details.
 - Positive dataset covering gofasta, real BWA, SAMv1, CRISPResso2, and
   synthetic CIGAR cases.
 
@@ -541,28 +541,76 @@ covers BAM conversion and output writing. `0` disables timing output.
 
 ## Terminal TUI viewer
 
-`scripts/bam2msa_tui.py` is an independent, dependency-free curses TUI for
-quick alignment browsing over SSH/bash. It consumes bam2msa format-1 TSV,
-format-2 TSV, or `--msa` FASTA and can display an optional annotation TSV.
+### Direct `bam2msa --tui` mode
+
+The main `bam2msa` binary can open the Crystal TUI directly after reading a
+BAM/CRAM region, without printing pairwise/MSA output first:
 
 ```bash
+./bin/bam2msa --tui reference.fa sample.bam chr1:1000-1200
+
+# Annotation in TUI mode: --annotation-out is optional
+./bin/bam2msa --tui reference.fa sample.bam chr1:1000-1200 \
+  --annotation genes.gff3
+
+# Keep writing annotation/VCF files while viewing
+./bin/bam2msa --tui reference.fa sample.bam chr1:1000-1200 \
+  --annotation genes.gff3 --annotation-out variants.annotation.tsv \
+  --vcf variants.vcf
+
+# MSA-derived data in the TUI
+./bin/bam2msa --tui --msa reference.fa sample.bam chr1:1000-1200
+```
+
+In `--tui` mode:
+
+- Pairwise TSV / MSA FASTA is not written to stdout; the TUI owns the screen.
+- `--output-format` and `--colorize-snp-indel` do not change TUI rendering.
+- `--vcf` and `--annotation-out` still write their files.
+- `--annotation` can be used without `--annotation-out`; annotations are shown
+  in memory.
+- stdout must be an interactive terminal.
+- `SAM`/`STDIN` input is supported; after reading it, the TUI reopens `/dev/tty`
+  for keyboard input when needed.
+
+### Standalone TUI binaries/scripts
+
+There are two implementations of the same terminal viewer:
+
+- **Crystal TUI** (`bin/bam2msa-tui`, source `src/bam2msa_tui.cr`): built with
+  `make tui-build`, uses the vendored `threez/tui.cr` v0.5.2 library
+  (`src/lib/tui`, MIT). This produces a standalone/static-capable binary with
+  no Python runtime dependency.
+- **Python TUI** (`scripts/bam2msa_tui.py`): stdlib `curses` fallback,
+  included in release archives for environments with Python 3.
+
+Both consume bam2msa format-1 TSV, format-2 TSV, or `--msa` FASTA and can
+display an optional annotation TSV. Prefer `bin/bam2msa-tui` when available;
+the Python script provides the same core navigation/filter workflow.
+
+```bash
+make tui-build
+
 # From a pairwise TSV file
 ./bin/bam2msa reference.fa sample.bam chr1:1000-1200 > pairs.tsv
-python3 scripts/bam2msa_tui.py pairs.tsv
+./bin/bam2msa-tui pairs.tsv
 
 # Piped directly from bam2msa
 ./bin/bam2msa reference.fa sample.bam chr1:1000-1200 \
-  | python3 scripts/bam2msa_tui.py
+  | ./bin/bam2msa-tui
 
 # With annotation output
 ./bin/bam2msa reference.fa sample.bam chr1:1000-1200 \
   --annotation genes.gff3 --annotation-out variants.annotation.tsv \
   > /dev/null
-python3 scripts/bam2msa_tui.py pairs.tsv --annotation variants.annotation.tsv
+./bin/bam2msa-tui pairs.tsv --annotation variants.annotation.tsv
 
 # MSA FASTA input
 ./bin/bam2msa reference.fa sample.bam chr1:1000-1200 --msa > region.fa
-python3 scripts/bam2msa_tui.py region.fa
+./bin/bam2msa-tui region.fa
+
+# Python fallback uses the same inputs
+python3 scripts/bam2msa_tui.py pairs.tsv
 ```
 
 The TUI displays:
@@ -577,7 +625,8 @@ Key bindings:
 
 | Key | Action |
 |---|---|
-| `q` / `Esc` | Quit |
+| `q` | Quit |
+| `Esc` | Reset/close current filter/help (Python build also quits) |
 | `j` / `k` or arrows | Next / previous read |
 | `g` / `G` | First / last read |
 | `PageUp` / `PageDown` | Page through reads |
@@ -595,7 +644,8 @@ Key bindings:
 
 Notes:
 
-- The TUI requires an interactive terminal (stdout must be a TTY).
+- The Crystal TUI requires `tput`/`stty` (standard Unix terminal utilities)
+  and an interactive terminal; stdout must be a TTY.
 - Piped stdin is supported; the TUI reads the alignment data first, then
   reopens `/dev/tty` for keyboard input.
 - `--no-color` disables colors; `c` toggles them at runtime.
@@ -622,6 +672,7 @@ characters are normalized to `--gap-char`.
 | Option | Description |
 |---|---|
 | `--msa` | Emit aligned FASTA MSA instead of pairwise TSV |
+| `--tui` | Open the interactive Crystal TUI directly instead of printing alignment stdout |
 | `--output-format 1\|2` | Pairwise output layout; values other than 1 or 2 fail |
 | `--primary-only 0\|1` | Include all alignments or primary alignments only |
 | `--span-whole-region-read-only 0\|1` | Require reads to fully span the region |
@@ -646,6 +697,7 @@ span; deletions and `N` skips are counted.
 
 ```bash
 make build          # build bin/bam2msa
+make tui-build      # build Crystal TUI bin/bam2msa-tui using vendored tui.cr
 make spec           # Crystal unit specs
 make test           # specs + demo/regression + 62-case positive + MSA/color/VCF/annotation tests
 make positive       # all 292 positive cases
@@ -653,7 +705,7 @@ make msa-test       # global MSA CLI tests
 make color-test     # color/pipe/cut tests
 make vcf-test       # per-read VCF tests against synthetic expected VCFs
 make annotation-test # GFF3/GTF/GenBank annotation integration tests
-make tui-test       # terminal TUI parser/filter tests
+make tui-test       # build Crystal TUI + Python/Crystal TUI parser tests
 make gofasta-cache-test # cache helper unit tests
 make vcf-gofasta-test # gofasta VCF cross-check using cache; calls gofasta on cache miss
 make annotation-gofasta-test # gofasta amino-acid cross-check using cache
@@ -749,5 +801,6 @@ MSA/VCF/annotation tests. On a `v*` tag, a draft GitHub Release is created with 
 - CRISPResso2 smallGenome BAM/reference: see
   `test/positive/public/crispresso2/PROVENANCE.md`
 - Synthetic fixtures: generated by this repository
+- TUI: `threez/tui.cr` v0.5.2 (MIT), vendored under `src/lib/tui`
 
 See [CHANGELOG.md](CHANGELOG.md) for release history.

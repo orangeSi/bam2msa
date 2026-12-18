@@ -66,7 +66,7 @@ jobs:
       - name: Build
         env:
           CRYSTAL_FLAGS: ${{ matrix.crystal_flags }}
-        run: make build
+        run: make build tui-build
 
       - name: Verify Linux binary is static
         if: runner.os == 'Linux'
@@ -107,6 +107,13 @@ jobs:
         with:
           name: bam2msa-${{ matrix.platform }}
           path: bin/bam2msa
+          if-no-files-found: error
+
+      - name: Upload TUI binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: bam2msa-tui-${{ matrix.platform }}
+          path: bin/bam2msa-tui
           if-no-files-found: error
 
   draft-release:

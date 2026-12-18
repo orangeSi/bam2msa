@@ -1,0 +1,16 @@
+name: tui
+version: 0.5.2
+
+authors:
+  - Vincent Landgraf <vincent@landgrafx.de>
+
+description: Minimal Crystal TUI primitives.
+
+crystal: ">= 1.19.1"
+
+license: MIT
+
+development_dependencies:
+  ameba:
+    github: crystal-ameba/ameba
+    version: "~> 1.7"

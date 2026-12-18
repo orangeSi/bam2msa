@@ -7,6 +7,8 @@ require "./global_msa"
 require "./vcf"
 require "./annotation"
 require "./variant_annotation"
+require "./tui_parser"
+require "./tui_view"
 
 MISMATCH_COLOR  = :red
 DELETION_COLOR  = :blue
@@ -49,6 +51,9 @@ class Bam2Msa < Admiral::Command
   define_flag msa : Bool,
     default: false,
     description: "emit one aligned FASTA MSA per region instead of pairwise TSV"
+  define_flag tui : Bool,
+    default: false,
+    description: "open interactive TUI instead of printing pairwise/MSA output"
   define_flag vcf : String,
     default: "",
     description: "write per-read SNP/insertion/deletion records to this VCF file; stdout output is unchanged"
@@ -87,13 +92,17 @@ class Bam2Msa < Admiral::Command
       raise "error: STDIN supports only one region; use a BAM file for multiple regions"
     end
 
+    tui_mode = flags.tui
+    TuiView.ensure_interactive if tui_mode
+
     if flags.output_format != 1 && flags.output_format != 2
       raise "error: --output-format only support 1 or 2 instead of #{flags.output_format}"
     end
     gap_char = validate_char("--gap-char", flags.gap_char)
     boundary_char = validate_char("--boundary-char", flags.boundary_char)
     softclip_char = validate_char("--softclip-char", flags.softclip_char)
-    Colorize.enabled = flags.colorize_snp_indel > 0
+    effective_colorize = tui_mode ? 0 : flags.colorize_snp_indel
+    Colorize.enabled = effective_colorize > 0
     vcf_path = flags.vcf
     if vcf_path == "-"
       raise "error: --vcf requires a file path, not -"
@@ -110,7 +119,10 @@ class Bam2Msa < Admiral::Command
 
     annotation_path = flags.annotation
     annotation_out = flags.annotation_out
-    if annotation_path.empty? != annotation_out.empty?
+    if !annotation_path.empty? && annotation_out.empty? && !tui_mode
+      raise "error: --annotation and --annotation-out must be provided together"
+    end
+    if annotation_path.empty? && !annotation_out.empty?
       raise "error: --annotation and --annotation-out must be provided together"
     end
     annotation_enabled = !annotation_path.empty?
@@ -130,22 +142,24 @@ class Bam2Msa < Admiral::Command
     end
     genetic_code_override = genetic_code == 0 ? nil : genetic_code
     if annotation_enabled
-      annotation_out_abs = File.expand_path(annotation_out)
-      if bam != "STDIN" && annotation_out_abs == File.expand_path(bam)
-        raise "error: --annotation-out path must not overwrite the BAM/CRAM input"
-      end
-      if annotation_out_abs == File.expand_path(arguments.ref)
-        raise "error: --annotation-out path must not overwrite the reference FASTA"
-      end
-      if annotation_out_abs == File.expand_path(annotation_path)
-        raise "error: --annotation-out path must not overwrite the annotation input"
+      annotation_out_abs = annotation_out.empty? ? nil : File.expand_path(annotation_out)
+      if out_abs = annotation_out_abs
+        if bam != "STDIN" && out_abs == File.expand_path(bam)
+          raise "error: --annotation-out path must not overwrite the BAM/CRAM input"
+        end
+        if out_abs == File.expand_path(arguments.ref)
+          raise "error: --annotation-out path must not overwrite the reference FASTA"
+        end
+        if out_abs == File.expand_path(annotation_path)
+          raise "error: --annotation-out path must not overwrite the annotation input"
+        end
       end
       unless vcf_path.empty?
         vcf_abs = File.expand_path(vcf_path)
         if vcf_abs == File.expand_path(annotation_path)
           raise "error: --vcf path must not overwrite the annotation input"
         end
-        if annotation_out_abs == vcf_abs
+        if out_abs && out_abs == vcf_abs
           raise "error: --annotation-out path must not overwrite the --vcf output path"
         end
       end
@@ -170,12 +184,14 @@ class Bam2Msa < Admiral::Command
 
     vcf_writer = nil.as(Vcf::Writer?)
     annotation_writer = nil.as(VariantAnnotation::Writer?)
+    tui_rows = tui_mode ? [] of TuiData::Row : nil
+    tui_annotations = tui_mode ? {} of String => TuiData::ReadAnnotation : nil
     t1 = Time.monotonic
     begin
       unless vcf_path.empty?
         vcf_writer = Vcf::Writer.new(vcf_path, ref, regions)
       end
-      if annotation_enabled
+      if annotation_enabled && !annotation_out.empty?
         annotation_writer = VariantAnnotation::Writer.new(annotation_out)
       end
       regions.each do |region|
@@ -189,12 +205,14 @@ class Bam2Msa < Admiral::Command
           gap_char,
           boundary_char,
           softclip_char,
-          flags.colorize_snp_indel,
+          effective_colorize,
           flags.output_format,
           flags.msa,
           vcf_writer,
           annotator,
-          annotation_writer
+          annotation_writer,
+          tui_rows,
+          tui_annotations
         )
       end
       if writer = vcf_writer
@@ -214,6 +232,11 @@ class Bam2Msa < Admiral::Command
     end
     if flags.measure_run_time >= 1
       STDERR.puts "## convert_bam2msa cost #{Time.monotonic - t1}"
+    end
+    if tui_mode
+      rows = tui_rows || [] of TuiData::Row
+      notes = tui_annotations || {} of String => TuiData::ReadAnnotation
+      TuiView.run(TuiData::Data.new(rows, "inline"), notes, use_color: true)
     end
   end
 
@@ -289,6 +312,8 @@ class Bam2Msa < Admiral::Command
     vcf_writer : Vcf::Writer?,
     annotator : VariantAnnotation::Annotator?,
     annotation_writer : VariantAnnotation::Writer?,
+    tui_rows : Array(TuiData::Row)?,
+    tui_annotations : Hash(String, TuiData::ReadAnnotation)?,
   )
     first_row = true
     msa_builder = if msa_mode
@@ -313,7 +338,7 @@ class Bam2Msa < Admiral::Command
       end
       args << bam << region.to_s
 
-      print_header(colorize_snp_indel, output_format) unless msa_mode
+      print_header(colorize_snp_indel, output_format) unless msa_mode || tui_rows
       Process.run("samtools", args, output: Process::Redirect::Pipe, error: Process::Redirect::Inherit) do |proc|
         while line = proc.output.gets
           first_row = process_sam_line(
@@ -331,7 +356,9 @@ class Bam2Msa < Admiral::Command
             first_row,
             vcf_writer,
             annotator,
-            annotation_writer
+            annotation_writer,
+            tui_rows,
+            tui_annotations
           )
         end
       end
@@ -339,7 +366,7 @@ class Bam2Msa < Admiral::Command
         raise "error: samtools view failed for #{bam} #{region}"
       end
     else
-      print_header(colorize_snp_indel, output_format) unless msa_mode
+      print_header(colorize_snp_indel, output_format) unless msa_mode || tui_rows
       STDIN.each_line do |line|
         next if line.starts_with?("@")
         first_row = process_sam_line(
@@ -357,13 +384,15 @@ class Bam2Msa < Admiral::Command
           first_row,
           vcf_writer,
           annotator,
-          annotation_writer
+          annotation_writer,
+          tui_rows,
+          tui_annotations
         )
       end
     end
 
     if builder = msa_builder
-      builder.to_fasta(region.to_s, STDOUT)
+      builder.to_fasta(region.to_s, STDOUT) if tui_rows.nil?
     end
   end
 
@@ -383,6 +412,8 @@ class Bam2Msa < Admiral::Command
     vcf_writer : Vcf::Writer?,
     annotator : VariantAnnotation::Annotator?,
     annotation_writer : VariantAnnotation::Writer?,
+    tui_rows : Array(TuiData::Row)?,
+    tui_annotations : Hash(String, TuiData::ReadAnnotation)?,
   ) : Bool
     if builder = msa_builder
       collect_msa_line(
@@ -397,7 +428,9 @@ class Bam2Msa < Admiral::Command
         softclip_char,
         vcf_writer,
         annotator,
-        annotation_writer
+        annotation_writer,
+        tui_rows,
+        tui_annotations
       )
       return first_row
     end
@@ -416,7 +449,9 @@ class Bam2Msa < Admiral::Command
       first_row,
       vcf_writer,
       annotator,
-      annotation_writer
+      annotation_writer,
+      tui_rows,
+      tui_annotations
     )
   end
 
@@ -433,6 +468,8 @@ class Bam2Msa < Admiral::Command
     vcf_writer : Vcf::Writer?,
     annotator : VariantAnnotation::Annotator?,
     annotation_writer : VariantAnnotation::Writer?,
+    tui_rows : Array(TuiData::Row)?,
+    tui_annotations : Hash(String, TuiData::ReadAnnotation)?,
   ) : Nil
     msa = bam2msa_oneline(
       line,
@@ -447,9 +484,13 @@ class Bam2Msa < Admiral::Command
       true,
       vcf_writer,
       annotator,
-      annotation_writer
+      annotation_writer,
+      tui_annotations
     )
     return if msa.nil?
+    if rows = tui_rows
+      append_tui_row(rows, msa)
+    end
     builder.add(msa.query, msa.ref_msa, msa.query_msa, boundary_char, softclip_char)
   end
 
@@ -478,7 +519,7 @@ class Bam2Msa < Admiral::Command
     end
   end
 
-  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil) : Bool
+  private def process_oneline_of_bam(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, output_format : Int32, first_row : Bool, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil, tui_rows : Array(TuiData::Row)? = nil, tui_annotations : Hash(String, TuiData::ReadAnnotation)? = nil) : Bool
     return first_row if line.empty?
     msa = bam2msa_oneline(
       line,
@@ -493,9 +534,15 @@ class Bam2Msa < Admiral::Command
       false,
       vcf_writer,
       annotator,
-      annotation_writer
+      annotation_writer,
+      tui_annotations
     )
     return first_row if msa.nil?
+
+    if rows = tui_rows
+      append_tui_row(rows, msa)
+      return first_row
+    end
 
     if output_format == 1
       puts "#{msa.query_msa_color}\t#{msa.ref_msa_color}\t#{msa.consensus}\t#{msa.ref}:#{msa.ref_region}\t#{msa.query}\t#{msa.r1_or_r2}\t#{msa.strand}\t#{msa.flag}\t#{msa.pos}\t#{msa.mapq}\t#{msa.cigar}\t#{msa.ref_align_start}\t#{msa.ref_align_end}\t#{msa.softclip_left}\t#{msa.softclip_right}\t#{msa.read_align_start}\t#{msa.read_align_end}\t#{msa.read_length}"
@@ -514,7 +561,7 @@ class Bam2Msa < Admiral::Command
     false
   end
 
-  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil) : MSA?
+  private def bam2msa_oneline(line : String, primary_only : Int32, ref : Hash(String, String), region : Region, span_whole_region_read_only : Int32, gap_char : Char, boundary_char : Char, softclip_char : Char, colorize_snp_indel : Int32, include_terminal_insertion : Bool = false, vcf_writer : Vcf::Writer? = nil, annotator : VariantAnnotation::Annotator? = nil, annotation_writer : VariantAnnotation::Writer? = nil, tui_annotations : Hash(String, TuiData::ReadAnnotation)? = nil) : MSA?
     arr = line.split('\t')
     return nil if arr.size < 11
 
@@ -709,25 +756,58 @@ class Bam2Msa < Admiral::Command
       read_align_start = cigar.head_hard_clip + cigar.head_soft_clip + 1
       read_align_end = read_length - cigar.tail_hard_clip - cigar.tail_soft_clip
     end
-    if vcf_writer || annotation_writer
+    if vcf_writer || annotation_writer || tui_annotations
       variants = Vcf.extract(cigar, query_seq, ref_seq, pos, region, rflag, mapq, query_id, raw_cigar)
       if writer = vcf_writer
         variants.each do |variant|
           writer.write(variant)
         end
       end
-      if ann_writer = annotation_writer
-        if ann = annotator
-          meta = VariantAnnotation::ReadMeta.new(
-            query_id, region.to_s, region.ref, strand, mapq, raw_cigar
-          )
-          ann.annotate(meta, variants).each do |row|
-            ann_writer.write(row)
-          end
+      if ann = annotator
+        meta = VariantAnnotation::ReadMeta.new(
+          query_id, region.to_s, region.ref, strand, mapq, raw_cigar
+        )
+        rows = ann.annotate(meta, variants)
+        if ann_writer = annotation_writer
+          rows.each { |row| ann_writer.write(row) }
+        end
+        if note_sink = tui_annotations
+          rows.each { |row| collect_tui_annotation(note_sink, row) }
         end
       end
     end
     MSA.new(ref_id, "#{region.start}-#{region.end}", ref_msa, query_id, query_msa, consensus, raw_cigar, rflag, pos, mapq, r1_or_r2, strand, pos, ref_align_end, cigar.head_soft_clip, cigar.tail_soft_clip, read_align_start, read_align_end, read_length, gap_char, boundary_char, softclip_char, colorize_snp_indel)
+  end
+
+
+  private def append_tui_row(rows : Array(TuiData::Row), msa : MSA) : Nil
+    rows << TuiData::Row.new(
+      msa.query, msa.query_msa, msa.ref_msa, msa.consensus,
+      "#{msa.ref}:#{msa.ref_region}",
+      msa.r1_or_r2, msa.strand, msa.flag.to_s, msa.pos.to_s, msa.mapq.to_s,
+      msa.cigar, msa.ref_align_start.to_s, msa.ref_align_end.to_s,
+      msa.softclip_left.to_s, msa.softclip_right.to_s,
+      msa.read_align_start.to_s, msa.read_align_end.to_s, msa.read_length.to_s,
+      "inline"
+    )
+  end
+
+  private def collect_tui_annotation(sink : Hash(String, TuiData::ReadAnnotation),
+                                     row : VariantAnnotation::Row) : Nil
+    item = sink[row.read_id] ||= TuiData::ReadAnnotation.new
+    case row.record_type
+    when "read_cds"
+      label = row.gene_name
+      label = row.gene_id if label.empty?
+      label = row.transcript_id if label.empty?
+      label = row.cds_id if label.empty?
+      label = "CDS" if label.empty?
+      item.summaries << "#{label}: #{row.aa_change} (#{row.consequence})"
+    when "variant"
+      label = row.gene_name
+      label = row.gene_id if label.empty?
+      item.variants << "#{row.event} #{row.pos} #{label} #{row.aa_change} (#{row.consequence})".strip
+    end
   end
 
   struct MSA

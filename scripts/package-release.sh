@@ -21,7 +21,14 @@ for platform in linux-x86_64 linux-aarch64 macos-x86_64 macos-arm64; do
   cp README.md "$stage/README.md"
   cp scripts/bam2msa_tui.py "$stage/bam2msa_tui.py"
   chmod +x "$stage/bam2msa" "$stage/bam2msa_tui.py"
-  tar -czf "$DIST/bam2msa-$TAG-$platform.tar.gz" -C "$stage" bam2msa bam2msa_tui.py README.md
+  files=(bam2msa bam2msa_tui.py README.md)
+  tui_src="$RAW/bam2msa-tui-$platform/bam2msa-tui"
+  if [ -f "$tui_src" ]; then
+    cp "$tui_src" "$stage/bam2msa-tui"
+    chmod +x "$stage/bam2msa-tui"
+    files+=(bam2msa-tui)
+  fi
+  tar -czf "$DIST/bam2msa-$TAG-$platform.tar.gz" -C "$stage" "${files[@]}"
   rm -rf "$stage"
 done
 

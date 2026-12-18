@@ -2,18 +2,23 @@ CRYSTAL ?= crystal
 CRYSTAL_FLAGS ?= --release
 CRYSTAL_CACHE_DIR ?= /tmp/bam2msa-crystal-cache
 BIN ?= bin/bam2msa
+TUI_BIN ?= bin/bam2msa-tui
 GOFASTA ?=
 
-.PHONY: build spec test msa-test color-test vcf-test annotation-test tui-test gofasta-cache-test vcf-gofasta-test annotation-gofasta-test gofasta-parity-test refresh-gofasta-cache positive release-check bench core-bench clean
+.PHONY: build tui-build spec test msa-test color-test vcf-test annotation-test tui-test gofasta-cache-test vcf-gofasta-test annotation-gofasta-test gofasta-parity-test refresh-gofasta-cache positive release-check bench core-bench clean
 
 build:
 	mkdir -p $(dir $(BIN)) $(CRYSTAL_CACHE_DIR)
 	cd src && CRYSTAL_CACHE_DIR=$(CRYSTAL_CACHE_DIR) $(CRYSTAL) build $(CRYSTAL_FLAGS) bam2msa.cr -o ../$(BIN)
 
+tui-build:
+	mkdir -p $(dir $(TUI_BIN)) $(CRYSTAL_CACHE_DIR)
+	cd src && CRYSTAL_CACHE_DIR=$(CRYSTAL_CACHE_DIR) $(CRYSTAL) build $(CRYSTAL_FLAGS) bam2msa_tui.cr -o ../$(TUI_BIN)
+
 spec:
 	cd src && CRYSTAL_CACHE_DIR=$(CRYSTAL_CACHE_DIR) $(CRYSTAL) spec
 
-test: build spec
+test: build spec tui-build
 	BAM2MSA=$(abspath $(BIN)) sh test/demo.sh
 	BAM2MSA=$(abspath $(BIN)) sh test/regression.sh
 	python3 test/positive/check_coverage.py
@@ -40,8 +45,10 @@ vcf-test: build
 annotation-test: build
 	BAM2MSA=$(abspath $(BIN)) sh test/annotation.sh
 
-tui-test:
+tui-test: build tui-build
 	python3 test/test_bam2msa_tui.py
+	cd src && CRYSTAL_CACHE_DIR=$(CRYSTAL_CACHE_DIR) $(CRYSTAL) spec spec/tui_parser_spec.cr
+	BAM2MSA=$(abspath $(BIN)) python3 test/test_tui_main.py
 
 gofasta-cache-test:
 	python3 test/test_gofasta_cache.py

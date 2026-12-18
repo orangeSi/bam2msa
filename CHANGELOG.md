@@ -12,7 +12,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   browsing pairwise/MSA alignments over SSH/bash, with coordinate ruler,
   variant coloring, read/strand/MAPQ/ID filters, and optional annotation
   details.
-- Added `make tui-test` and included the TUI script in release archives.
+- Added `make tui-test` and included the Python TUI script in release archives.
+- Added a Crystal TUI (`src/bam2msa_tui.cr`, `bin/bam2msa-tui`) based on the
+  vendored `threez/tui.cr` v0.5.2 library, with format-1/format-2/MSA parsing,
+  coordinate ruler, variant coloring, filters, annotation details, and static
+  release-build support. The Python TUI remains available as a fallback.
+- Added `bam2msa --tui` to enter the Crystal TUI directly from a BAM/CRAM/SAM
+  conversion, collecting alignment and annotation rows in memory; TUI mode
+  supports `--msa`, multiple regions, `--vcf`, and annotation without requiring
+  an intermediate TSV or `--annotation-out` file.
 
 ## [0.9.0] - 2026-12-18
 
